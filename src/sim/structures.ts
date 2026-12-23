@@ -265,7 +265,7 @@ export class StructureWorld {
     const m = matOf(e.def.mat);
     if (e.state === 2) return;
     if (e.wet > 0.02) { // heat boils water off first
-      e.wet = Math.max(0, e.wet - amount * 0.8);
+      e.wet = Math.max(0, e.wet - amount * 0.4);
       this.wake(e); this.touch(e);
       return;
     }
@@ -325,7 +325,8 @@ export class StructureWorld {
       for (const o of e.near) {
         if (o.burning || o.state === 2 || o.fuel <= 0) continue;
         const up = o.center.y > e.center.y + 0.3 ? 1.5 : o.center.y < e.center.y - 0.6 ? 0.55 : 1;
-        this.heat(o, T * strength * up * this.rng.range(0.5, 1.5));
+        const gap = o.st === e.st ? 1 : 0.12; // across to the next building it takes a while, so there is time to act
+        this.heat(o, T * strength * up * gap * this.rng.range(0.5, 1.5));
       }
       this.touch(e);
       if (e.fuel <= 0) this.burnThrough(e);

@@ -135,6 +135,21 @@ const T = {
     const after = house.els.filter((e) => e.burning).length;
     return [before > 5 && after < before * 0.75 && window.__steam > steam0, `burning ${before} -> ${after}, ${window.__steam - steam0} steam bursts`];
   },
+  'a burning house can be saved'() {
+    const { g, house, put, tick } = setup('blue');
+    for (const e of house.els) if (e.idx % 9 === 0) g.structures.heat(e, 3);
+    tick(2.5, {});
+    const lit = house.els.filter((e) => e.burning).length, c = house.at, s = Math.sin(house.yaw), k = Math.cos(house.yaw);
+    let waves = 0; const trail = [];
+    for (; waves < 6 && house.els.some((e) => e.burning); waves++) { // from the front, then the back, as mana allows
+      const d = waves % 2 ? -8 : 8, x = waves % 4 < 2 ? 1.2 : -1.2;
+      put(c.x + x * k + d * s, 0, c.z - x * s + d * k, Math.atan2(d * s, d * k), 0);
+      tick(0.1, {}); tick(0.05, { fire2: true }); tick(1.2, {}); const now = house.els.filter((e) => e.burning).length; tick(2.3, {}); trail.push(now + '/' + house.els.filter((e) => e.burning).length + '/n' + g.structures.elements.filter((e) => e.burning && e.st !== house).length);
+    }
+    tick(8, {});
+    const left = house.els.filter((e) => e.burning).length, broken = house.els.filter((e) => e.state === 2).length;
+    return [lit > 20 && !left && broken < house.els.length * 0.25, `${lit} burning, then ${trail.join(', ')} after each wave, ${left} relit 8 s later, ${broken}/${house.els.length} lost`];
+  },
   'wet things resist fire'() {
     const { g, house, tick } = setup('red');
     const [a, b] = house.els.filter((e) => e.def.mat === 'thatch');

@@ -5,7 +5,7 @@ import { DebrisWorld } from './debris';
 import type { GameEvent, Spell } from './events';
 import { add, clamp, copy, cross, dist, dot, len, lookDir, mad, norm, Rng, scale, sub, v3, type V3 } from './math';
 import { MOVE, pmove, type InputCmd, type MoveState } from './pmove';
-import { StructureWorld, type Element, type Placement, type StructureDef } from './structures';
+import { StructureWorld, type Element, type Placement, type Structure, type StructureDef } from './structures';
 
 export type Kind = 'blue' | 'red';
 export const TICK = 1 / 120;
@@ -18,13 +18,13 @@ export interface WizardState extends MoveState {
   cool1: number; cool2: number; castAge: number; castSpell: Spell; flaming: boolean; burn: number; wet: number; sinceHurt: number; score: number; stride: number; shield: number;
 }
 export interface Projectile { id: number; owner: number; spell: 'bolt' | 'fireball'; p: V3; prev: V3; v: V3; age: number }
-export interface Wave { id: number; owner: number; p: V3; prev: V3; dir: V3; gone: number; energy: number; hit: Set<number>; hitWizard: boolean }
+export interface Wave { id: number; owner: number; p: V3; prev: V3; dir: V3; gone: number; energy: number; hit: Set<number>; hitWizard: boolean; onFire: Map<number, boolean> }
 export interface GroundFire { id: number; p: V3; age: number; life: number; r: number }
 
 export const SPELLS = {
-  bolt: { speed: 46, cool: 0.36, direct: 13, splash: 7, radius: 1.5 },
-  fireball: { speed: 34, cool: 0.8, direct: 14, splash: 44, radius: 3.7 },
-  wave: { speed: 15, cool: 1.1, mana: 46, damage: 12, range: 21, half: 2.3 },
+  bolt: { speed: 46, cool: 0.38, direct: 12, splash: 6, radius: 1.5 },
+  fireball: { speed: 34, cool: 0.8, direct: 14, splash: 46, radius: 3.7 },
+  wave: { speed: 15, cool: 1.1, mana: 46, damage: 11, range: 21, half: 2.3 },
   flame: { range: 9.5, manaPerSec: 24, damage: 1.9, tick: 0.05 },
 };
 
@@ -172,7 +172,7 @@ export class Game {
           w.mana -= SPELLS.wave.mana; w.cool2 = SPELLS.wave.cool; w.cool1 = Math.max(w.cool1, 0.35);
           w.castAge = 0; w.castSpell = 'wave';
           const d = lookDir(w.yaw, 0), start = mad(v3(w.pos.x, w.pos.y, w.pos.z), d, 1.4);
-          this.waves.push({ id: this.nextId++, owner: w.id, p: start, prev: copy(start), dir: d, gone: 0, energy: 100, hit: new Set(), hitWizard: false });
+          this.waves.push({ id: this.nextId++, owner: w.id, p: start, prev: copy(start), dir: d, gone: 0, energy: 100, hit: new Set(), hitWizard: false, onFire: new Map() });
           // The splash puts the caster out, but does not leave them fireproof
           if (w.burn > 0) { w.burn = 0; this.events.push({ t: 'steam', p: this.chest(w), amount: 0.8 }); }
           w.wet = Math.max(w.wet, 0.3);
@@ -328,6 +328,13 @@ export class Game {
       next.y = g.startSolid ? q.p.y : Math.max(g.end.y - 0.05, q.p.y - 11 * dt);
       q.gone += W.speed * dt;
       let end = q.gone > W.range || q.energy <= 0;
+      // A building that is on fire when the wave arrives gets the water, not the force: you can save it
+      const onFire = (st: Structure) => {
+        let b = q.onFire.get(st.id);
+        if (b === undefined) q.onFire.set(st.id, b = st.els.some((k) => k.burning));
+        return b;
+      };
+      if (this.tick % 6 === 0) this.structures.within(add(next, v3(0, 1, 0)), W.half + 1.2, (e) => { onFire(e.st); });
       // Hit what stands in the way, once each
       const power = clamp(1.25 - q.gone / W.range * 0.6, 0.5, 1.2);
       for (const o of [-0.72, 0, 0.72]) {
@@ -335,11 +342,12 @@ export class Game {
         this.structures.within(s, 0.95, (e) => {
           if (q.hit.has(e.gid)) return;
           q.hit.add(e.gid);
-          this.structures.damage(e, 56 * power, s, 1.5, 7.5, q.dir);
+          this.structures.damage(e, 56 * power * (onFire(e.st) ? 0.15 : 1), s, 1.5, 7.5, q.dir);
         });
       }
       const block = this.brushes.trace(add(q.p, v3(0, 0.95, 0)), add(next, v3(0, 0.95, 0)), 0.3, 0.4, 0.3);
-      if (block.frac < 1 && block.normal.y < 0.6) end = true;
+      const surge = block.frac < 1 && block.normal.y < 0.6;
+      if (surge) end = true;
       if (this.tick % 6 === 0) {
         this.structures.douse(add(next, v3(0, 1, 0)), W.half + 0.6, 0.8);
         this.quench(next, W.half);
@@ -359,7 +367,9 @@ export class Game {
       if (end) {
         this.waves.splice(i, 1);
         this.structures.douse(add(next, v3(0, 1, 0)), 3, 0.7);
-        this.events.push({ t: 'impact', spell: 'wave', p: add(next, v3(0, 0.5, 0)), n: scale(q.dir, -1), surf: null, who: q.owner });
+        // Against a wall it shoots up and comes down over the roof
+        if (surge) for (const [up, on] of [[3.2, 0.8], [5.4, 2.2]]) this.structures.douse(add(mad(next, q.dir, on), v3(0, up, 0)), 3.3, 0.8);
+        this.events.push({ t: 'impact', spell: 'wave', p: add(next, v3(0, 0.5, 0)), n: scale(q.dir, -1), surf: surge ? 'wall' : null, who: q.owner });
       }
     }
   }

@@ -76,7 +76,8 @@ believable sun, shadow, and haze. Reference assets: `house_a`, `barrel`, `wizard
 - Pieces the player should be able to knock out separately are separate elements, 0.5 to 2.5 m long.
 - Fire uses the material: `thatch`, `cloth`, `leaf` catch fast, `planks`, `boards`, `timber` slower,
   `stone`, `iron` never. Give every building something that burns.
-- Interiors are visible once a wall is gone: floor, and nothing floating.
+- Interiors are visible once a wall is gone: floor, simple furniture against the walls (`assets/lib/homekit.py`), a
+  clear middle, and nothing floating. Lamps use `homekit.lamp_glass`, which paints a flame on each pane.
 
 ## Models with parts (`wdkit.Model`)
 - Rigid parts that rotate around their pivots. No skinning. Overlap parts at the joints so gaps never open.

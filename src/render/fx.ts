@@ -130,6 +130,10 @@ export class FX {
     } else { // the wave breaking
       P.burst('drop', 80, p, 8.5, { up: 6, r: 1.6 }); P.burst('mist', 26, p, 3.6, { up: 2.4, r: 1.6, size: 1.7 }); P.burst('splash', 4, p, 0.5, { r: 1.2, size: 1.8 });
       this.ground.stamp(e.p.x, e.p.z, 3.4, 1, 1);
+      if (e.surf) for (const [y, on, n] of [[2.4, 0.2, 50], [4.4, 1.0, 40]]) { // surging up the wall and over the roof
+        const q = { x: p.x - e.n.x * on, y: p.y + y, z: p.z - e.n.z * on };
+        P.burst('drop', n, q, 6, { up: 7, r: 1.5 }); P.burst('mist', 12, q, 2.6, { up: 3, r: 1.5, size: 1.6 }); P.burst('splash', 3, q, 0.5, { r: 1.2, size: 1.6 });
+      }
     }
   }
 
