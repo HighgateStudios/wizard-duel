@@ -47,6 +47,8 @@ const browser = await chromium.launch({ args: chromiumArgs });
 let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width, height } });
+  // No live reload in here: someone else saving a file must not restart the page mid-capture.
+  await page.routeWebSocket(/.*/, () => {});
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(`[page ${m.type()}] ${m.text()}`); });
   page.on('pageerror', (e) => { failed = true; console.log(`[page exception] ${e.message}`); });
   await page.goto(new URL(opt.url, 'http://localhost:5173').href, { waitUntil: 'load' });

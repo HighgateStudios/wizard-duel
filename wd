@@ -30,6 +30,7 @@ case "$cmd" in
   smoke)  run bash scripts/smoke/run.sh ;;
   test)   run npm test --silent -- "$@" ;;
   check)  run npm run --silent check ;;
+  checkasset) run npm run --silent checkasset -- "$@" ;;
   *) cat <<'USAGE'
 usage: ./wd <command>
   build            build the dev container image
@@ -41,6 +42,7 @@ usage: ./wd <command>
   shot ...         take screenshots (./wd shot --help)
   smoke            run the environment smoke tests
   check            type-check the code
+  checkasset <name..>  check assets against the budgets and physics rules in CLAUDE.md
   test             run the simulation tests in headless Chromium
   sh               open a shell in the container
   run <cmd...>     run one command in the container

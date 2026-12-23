@@ -84,10 +84,10 @@ export class StructureWorld {
         for (const o of this.grid.get(k(x, y, z)) ?? []) {
           if (seen.has(o)) continue;
           seen.add(o);
-          if (matOf(o.def.mat).flam > 0 && near(e.hull, o.hull, 0.75) && hullsTouch(e.hull, o.hull, 0.7)) cand.push([dist(e.center, o.center), o]);
+          if (matOf(o.def.mat).flam > 0 && near(e.hull, o.hull, 0.75) && hullsTouch(e.hull, o.hull, 0.7)) cand.push([dist(e.center, o.center) / (0.4 + matOf(o.def.mat).flam), o]);
         }
       });
-      e.near = cand.sort((a, b) => a[0] - b[0]).slice(0, 16).map((c) => c[1]);
+      e.near = cand.sort((a, b) => a[0] - b[0]).slice(0, 24).map((c) => c[1]);
     }
   }
 
@@ -320,7 +320,7 @@ export class StructureWorld {
       const life = clamp(1 - e.fuel / e.fuel0, 0, 1);
       e.heat = Math.min(1.2, e.heat + T * 0.5);
       e.char = Math.max(e.char, Math.min(1, life * 1.25));
-      const strength = matOf(e.def.mat).flam > 1 ? 0.24 : 0.17;
+      const strength = matOf(e.def.mat).flam > 1 ? 0.27 : 0.20;
       for (const o of e.near) {
         if (o.burning || o.state === 2 || o.fuel <= 0) continue;
         const up = o.center.y > e.center.y + 0.3 ? 1.5 : o.center.y < e.center.y - 0.6 ? 0.55 : 1;

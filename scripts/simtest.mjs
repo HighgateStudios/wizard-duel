@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+// Simulation tests. Each runs in its own headless page against the real game with rendering off.
+//   ./wd test            all tests
+//   ./wd test strafe     only tests whose name contains "strafe"
+import { chromium } from 'playwright';
+
+const T = {
+  // ---- movement
+  'run and sprint reach their speeds'() {
+    const { g, tick, w } = setup('blue');
+    clearLane(g); w.pos = { x: 0, y: 0, z: 30 };
+    const run = tick(2, { fwd: 1, yaw: 0 }), a = speed(w);
+    tick(1.5, { fwd: 1, yaw: 0, sprint: true }); const b = speed(w);
+    void run;
+    return [Math.abs(a - 7.2) < 0.15 && Math.abs(b - 9) < 0.15, `run ${a.toFixed(2)} m/s, sprint ${b.toFixed(2)} m/s`];
+  },
+  'crossing the village takes about 10 seconds at a sprint'() {
+    const { g, tick, w } = setup('blue');
+    clearLane(g); w.pos = { x: 0, y: 0, z: 34.5 };
+    let t = 0; while (w.pos.z > -34.5 && t < 20) { tick(0.1, { fwd: 1, yaw: 0, sprint: true }); t += 0.1; }
+    return [t > 6.5 && t < 12, `${t.toFixed(1)} s over 69 m, straight line`];
+  },
+  'jump height clears a crate'() {
+    const { g, tick, w } = setup('blue');
+    clearLane(g); w.pos = { x: 0, y: 0, z: 10 }; tick(0.1, {});
+    let top = 0; tick(0.01, { jump: true }); for (let i = 0; i < 90; i++) { tick(1 / 120, { jump: true }); top = Math.max(top, w.pos.y); }
+    return [top > 1.05 && top < 1.25, `peak ${top.toFixed(2)} m`];
+  },
+  'strafe jumping beats sprint speed'() {
+    const { g, tick, w } = setup('blue');
+    clearLane(g);
+    w.pos = { x: -30, y: 0, z: 30 };
+    let side = 1, top = 0, held = false;
+    const yaw = -Math.PI / 4;
+    tick(1, { fwd: 1, yaw, sprint: true });
+    const start = speed(w);
+    for (let i = 0; i < 120 * 5; i++) {
+      // Aim the wish direction at the angle that gains most: just past where projected speed meets the limit
+      const v = speed(w), va = Math.atan2(-w.vel.x, -w.vel.z), lim = 7.8, gain = 7.8 / 120;
+      const off = Math.acos(Math.min(1, Math.max(-1, (lim - gain) / Math.max(v, lim))));
+      // fwd + side input points 45 degrees off the view
+      held = !w.onGround ? i % 2 === 0 : true;
+      tick(1 / 120, { fwd: 1, side, yaw: side > 0 ? va - (off - Math.PI / 4) : va + (off - Math.PI / 4), sprint: true, jump: held });
+      if (i % 90 === 89) side = -side;
+      if (!w.onGround) top = Math.max(top, speed(w));
+      if (Math.abs(w.pos.x) > 34 || Math.abs(w.pos.z) > 34) break;
+    }
+    return [top > start * 1.25 && top < 22, `sprint ${start.toFixed(1)} -> ${top.toFixed(1)} m/s`];
+  },
+  'holding forward while hopping does not gain speed'() {
+    const { g, tick, w } = setup('blue');
+    clearLane(g); w.pos = { x: 0, y: 0, z: 34 };
+    let top = 0; for (let i = 0; i < 120 * 4; i++) { tick(1 / 120, { fwd: 1, yaw: 0, sprint: true, jump: i % 2 === 0 }); top = Math.max(top, speed(w)); }
+    return [top < 9.2, `top ${top.toFixed(2)} m/s`];
+  },
+  'walls stop you, steps do not'() {
+    const { g, tick, w } = setup('blue');
+    clearLane(g, true);
+    g.brushes.addBox({ x: -3, y: 0, z: 9 }, { x: 3, y: 0.42, z: 10 }, 'step', false);
+    g.brushes.addBox({ x: -3, y: 0, z: 0 }, { x: 3, y: 1.6, z: 1 }, 'wall', false);
+    w.pos = { x: 0, y: 0, z: 14 };
+    let climbed = 0; for (let i = 0; i < 240; i++) { tick(1 / 120, { fwd: 1, yaw: 0 }); climbed = Math.max(climbed, w.pos.y); }
+    return [climbed > 0.4 && climbed < 0.6 && Math.abs(w.pos.z - 1.36) < 0.05, `climbed ${climbed.toFixed(2)} m, stopped at z ${w.pos.z.toFixed(2)}`];
+  },
+  // ---- destruction
+  'a fireball knocks a hole in a wall'() {
+    const { g, house, put, tick } = setup('red');
+    const p = house.els.filter((e) => e.def.mat === 'plaster').sort((a, b) => a.center.y - b.center.y)[2];
+    aimAt(g, put, p); tick(0.4, {}); tick(0.05, { fire1: true }); tick(1, {});
+    return [p.state !== 0, `panel state ${p.state}, ${g.debris.list.length} loose pieces`];
+  },
+  'losing its posts brings a house down'() {
+    const { g, house, tick } = setup('red');
+    const roof = house.els.filter((e) => e.center.y > house.max.y * 0.62), before = roof.length;
+    for (const e of house.els) if (e.center.y < house.max.y * 0.45) g.structures.damage(e, 9999, e.center, 5, 3);
+    tick(3, {});
+    const left = roof.filter((e) => e.state === 0).length;
+    return [left === 0, `${before} roof elements, ${left} still floating`];
+  },
+  'one missing panel does not collapse a house'() {
+    const { g, house, tick } = setup('red');
+    const p = house.els.find((e) => e.def.mat === 'plaster');
+    g.structures.damage(p, 9999, p.center, 5, 3); tick(3, {});
+    const gone = house.els.filter((e) => e.state !== 0).length;
+    return [gone <= 5, `${gone} of ${house.els.length} elements affected`];
+  },
+  'nothing falls on its own'() {
+    const { g, tick } = setup('red');
+    for (const s of g.structures.list) s.check = 0.01;
+    tick(3, {});
+    const bad = {}; for (const e of g.structures.elements) if (e.state !== 0) { const k = `${e.st.def.name}:${e.idx}:${e.def.mat}`; bad[k] = (bad[k] ?? 0) + 1; }
+    return [Object.keys(bad).length === 0, Object.keys(bad).length ? `unsupported: ${Object.keys(bad).slice(0, 12).join(' ')}` : `${g.structures.elements.length} elements stand`];
+  },
+  'debris is capped and cleaned up'() {
+    const { g, tick } = setup('red');
+    let peak = 0;
+    for (const s of g.structures.list.slice(0, 5)) for (const e of s.els) g.structures.damage(e, 9999, e.center, 5, 5);
+    for (let i = 0; i < 20; i++) { tick(0.1, {}); peak = Math.max(peak, g.debris.list.length); }
+    tick(24, {});
+    return [peak <= 150 && g.debris.list.length < 10, `peak ${peak}, ${g.debris.list.length} left after 26 s`];
+  },
+  // ---- elements
+  'fire spreads and burns a house down'() {
+    const { g, house, tick } = setup('red');
+    const t = house.els.find((e) => e.def.mat === 'thatch'), flam = house.els.filter((e) => ['timber', 'planks', 'boards', 'thatch'].includes(e.def.mat));
+    g.structures.heat(t, 2); let peak = 0, half = 0;
+    for (let i = 0; i < 75; i++) { tick(1, {}); peak = Math.max(peak, house.els.filter((e) => e.burning).length); if (!half && flam.filter((e) => e.state === 2).length > flam.length / 2) half = i + 1; }
+    const left = flam.filter((e) => e.state !== 2).length;
+    return [peak > 15 && left < flam.length * 0.35, `peak ${peak} burning, half gone at ${half} s, ${left}/${flam.length} left at 75 s`];
+  },
+  'a tidal wave puts a fire out with steam'() {
+    const { g, house, put, tick } = setup('blue');
+    for (const e of house.els) if (e.center.y < 2.2) g.structures.heat(e, 9);
+    const before = house.els.filter((e) => e.burning).length;
+    const steam0 = window.__steam; const p = house.els.find((e) => e.burning);
+    aimAt(g, put, p, 6); tick(0.4, {}); tick(0.05, { fire2: true }); tick(1.5, {});
+    const after = house.els.filter((e) => e.burning).length;
+    return [before > 5 && after < before * 0.75 && window.__steam > steam0, `burning ${before} -> ${after}, ${window.__steam - steam0} steam bursts`];
+  },
+  'wet things resist fire'() {
+    const { g, house, tick } = setup('red');
+    const [a, b] = house.els.filter((e) => e.def.mat === 'thatch');
+    g.structures.douse(a.center, 0.3, 1); g.structures.heat(a, 1); g.structures.heat(b, 1); tick(0.1, {});
+    return [!a.burning && b.burning, `wet ${a.burning ? 'burns' : 'does not burn'}, dry ${b.burning ? 'burns' : 'does not burn'}`];
+  },
+  'fire and water cancel in the air'() {
+    const { g, tick } = setup('red'), v = g.events;
+    clearLane(g, true); void v;
+    g.wizards[0].pos = { x: 0, y: 0, z: 25 }; g.wizards[1].pos = { x: 0, y: 0, z: -25 };
+    g.projectiles.push({ id: 9001, owner: 0, spell: 'bolt', p: { x: 0, y: 1.5, z: 5 }, prev: { x: 0, y: 1.5, z: 5 }, v: { x: 0, y: 0, z: -40 }, age: 0 }, { id: 9002, owner: 1, spell: 'fireball', p: { x: 0, y: 1.5, z: -5 }, prev: { x: 0, y: 1.5, z: -5 }, v: { x: 0, y: 0, z: 25 }, age: 0 });
+    const s0 = window.__steam; tick(0.4, {});
+    return [g.projectiles.length === 0 && window.__steam > s0, `${g.projectiles.length} projectiles left`];
+  },
+  // ---- game
+  'bot against bot plays a full duel'() {
+    const { wd, g } = setup('blue');
+    const a = new wd.Bot(g, 0), b = new wd.Bot(g, 1);
+    let walked = 0, idle = 0, worst = 0, kills = 0, fires = 0, broke = 0, last = g.wizards.map((w) => ({ ...w.pos }));
+    const t0 = performance.now();
+    for (let i = 0; i < 120 * 100; i++) {
+      const s = performance.now(); g.step([a.update(1 / 120), b.update(1 / 120)]); worst = Math.max(worst, performance.now() - s);
+      for (const e of g.drain()) { if (e.t === 'die') kills++; if (e.t === 'ignite') fires++; if (e.t === 'break') broke++; if (e.t === 'break' || e.t === 'collapse' || e.t === 'burnout') for (const n of [a, b]) n.nav.invalidate({ x: e.p.x - 1, y: 0, z: e.p.z - 1 }, { x: e.p.x + 1, y: 0, z: e.p.z + 1 }); }
+      if (i % 240 === 239) { g.wizards.forEach((w, k) => { const d = Math.hypot(w.pos.x - last[k].x, w.pos.z - last[k].z); walked += d; if (w.alive && d < 0.6) idle++; last[k] = { ...w.pos }; }); }
+    }
+    const ms = (performance.now() - t0) / (120 * 100), ok = g.wizards.every((w) => Number.isFinite(w.pos.x + w.pos.y + w.pos.z + w.hp));
+    return [ok && kills >= 3 && idle < 14 && ms < 2, `${kills} kills in 100 s, score ${g.wizards.map((w) => w.score).join('-')}, ${broke} broken, ${fires} ignitions, idle ${idle}/100, ${ms.toFixed(2)} ms per tick, worst ${worst.toFixed(0)} ms`];
+  },
+  'a new match rebuilds the village'() {
+    const { g, tick } = setup('red');
+    for (const s of g.structures.list.slice(0, 3)) for (const e of s.els) g.structures.damage(e, 9999, e.center, 5, 5);
+    tick(2, {}); const broken = g.structures.elements.filter((e) => e.state).length, n0 = g.brushes.count;
+    g.restart(); tick(0.5, {});
+    return [broken > 50 && g.structures.elements.every((e) => e.state === 0) && g.debris.list.length === 0 && g.brushes.count > n0, `${broken} broken, then all intact`];
+  },
+};
+
+// Runs in the page. Shared helpers for every test.
+const helpers = () => {
+  window.__steam = 0;
+  window.speed = (w) => Math.hypot(w.vel.x, w.vel.z);
+  window.setup = (kind) => {
+    const wd = window.__wd, g = wd.game;
+    wd.start(kind);
+    const me = kind === 'blue' ? 0 : 1, w = g.wizards[me], foe = g.wizards[1 - me], base = { yaw: 0, pitch: 0, fwd: 0, side: 0, jump: false, sprint: false, fire1: false, fire2: false };
+    foe.pos = { x: 33, y: 0, z: 33 };
+    const cmd = { ...base };
+    const tick = (s, c) => { Object.assign(cmd, { fwd: 0, side: 0, jump: false, sprint: false, fire1: false, fire2: false }, c); for (let i = 0; i < Math.round(s * 120); i++) { const cs = []; cs[me] = cmd; cs[1 - me] = base; g.step(cs); for (const e of g.drain()) if (e.t === 'steam') window.__steam++; } };
+    const put = (x, y, z, yaw, pitch) => { w.pos = { x, y, z }; w.vel = { x: 0, y: 0, z: 0 }; cmd.yaw = yaw; cmd.pitch = pitch; };
+    return { wd, g, w, foe, tick, put, me, house: g.structures.list.find((s) => s.def.name === 'house_a') };
+  };
+  /** Remove structures so movement tests have open ground. */
+  window.clearLane = (g) => { for (const e of g.structures.elements) if (e.brush) { g.brushes.remove(e.brush); e.brush = null; e.state = 2; } };
+  /** Stand in front of an element, outside its house, and look at it. */
+  window.aimAt = (g, put, e, dist = 7) => {
+    const c = e.center, s = e.st, mx = (s.min.x + s.max.x) / 2, mz = (s.min.z + s.max.z) / 2;
+    let best = null;
+    for (let k = 0; k < 24; k++) for (const d of [dist, dist * 0.7]) { const a = (k / 24) * Math.PI * 2, p = { x: c.x + Math.cos(a) * d, y: 1.58, z: c.z + Math.sin(a) * d }; const t = g.brushes.trace(p, c); const sc = t.brush?.owner === e && !t.startSolid ? 10 + Math.hypot(p.x - mx, p.z - mz) : 0; if (sc && (!best || sc > best.sc)) best = { sc, p }; }
+    if (!best) throw new Error('no clear line to the element');
+    const dx = c.x - best.p.x, dy = c.y - 1.58, dz = c.z - best.p.z;
+    put(best.p.x, 0, best.p.z, Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
+  };
+};
+
+const filter = process.argv.slice(2).join(' ');
+const todo = Object.entries(T).filter(([n]) => n.includes(filter));
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+let failed = 0;
+const queue = [...todo], t0 = performance.now();
+await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
+  const page = await browser.newPage({ viewport: { width: 64, height: 64 } });
+  await page.routeWebSocket(/.*/, () => {}); // no live reload mid-test
+  for (let job; (job = queue.shift());) {
+    const [name, fn] = job;
+    const errs = [];
+    const onErr = (e) => errs.push(e.message);
+    page.on('pageerror', onErr);
+    let ok = false, msg = '';
+    try {
+      await page.goto('http://localhost:5173/?shot=1&hud=0');
+      await page.waitForFunction(() => window.__wd?.ready, null, { timeout: 90000 });
+      await page.evaluate(helpers);
+      [ok, msg] = await page.evaluate(`(function ${fn.toString().replace(/^'[^']*'/, 'test')})()`);
+    } catch (e) { msg = e.message.split('\n')[0]; }
+    page.off('pageerror', onErr);
+    if (errs.length) { ok = false; msg += ` | page error: ${errs[0]}`; }
+    if (!ok) failed++;
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${msg}`);
+  }
+}));
+await browser.close();
+console.log(`${todo.length - failed}/${todo.length} passed in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+process.exit(failed ? 1 : 0);

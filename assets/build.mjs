@@ -3,7 +3,7 @@
 //   npm run assets               everything
 //   npm run assets -- barrel     only the named models or textures
 import { spawn } from 'node:child_process';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { basename, resolve } from 'node:path';
 
@@ -30,14 +30,15 @@ const texJobs = want.length ? want.filter((n) => texNames.includes(n)) : texName
 if (texJobs.length) process.stdout.write(await run('python3', ['assets/textures/gen.py', ...texJobs]));
 
 async function buildModel(name) {
-  const raw = `${cache}/${name}.glb`, opt = `${out}/${name}.glb`;
+  const raw = `${cache}/${name}.glb`, opt = `${out}/${name}.glb`, tmp = `${cache}/${name}.opt.glb`;
   const log = await run('blender', ['-b', '--factory-startup', '--python-use-system-env', '--python-exit-code', '1', '-P', `assets/models/${name}.py`, '--', raw],
     { PYTHONPATH: resolve(root, 'assets/lib'), BLENDER_USER_RESOURCES: '/tmp/blender' });
   const m = log.match(/WDKIT .* objects=(\d+) tris=(\d+)/);
   if (!m) throw new Error(`${name}: the script finished without exporting\n${log.slice(-2000)}`);
   // Keep nodes separate and named: the game reads them. Keep UVs and colors: materials are bound at runtime.
-  await run('gltf-transform', ['optimize', raw, opt, '--compress', 'meshopt', '--flatten', 'false', '--join', 'false', '--instance', 'false',
+  await run('gltf-transform', ['optimize', raw, tmp, '--compress', 'meshopt', '--flatten', 'false', '--join', 'false', '--instance', 'false',
     '--palette', 'false', '--simplify', 'false', '--prune-attributes', 'false', '--texture-compress', 'false']);
+  await rename(tmp, opt); // swap in one move, so an open page never reads half a file
   const kb = async (f) => ((await stat(f)).size / 1024).toFixed(0);
   console.log(`model   ${name.padEnd(18)} ${m[1].padStart(5)} objects ${m[2].padStart(7)} tris  ${await kb(raw)} KB -> ${await kb(opt)} KB`);
 }

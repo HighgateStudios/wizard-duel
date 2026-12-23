@@ -16,10 +16,13 @@ import { Game, TICK, type Kind } from './sim/game';
 import { emptyCmd, MOVE, type InputCmd } from './sim/pmove';
 import { Hud } from './ui/hud';
 import { AssetLib } from './world/assets';
-import { LEVEL } from './world/layout';
+import { LEVEL as VILLAGE } from './world/layout';
 
 const q = new URLSearchParams(location.search);
 const SHOT = q.has('shot'); // scripted mode: time only advances when asked to
+// ?only=house_b,cart puts just those assets on open ground, for checking one asset in the real game
+const only = q.get('only')?.split(',').filter(Boolean);
+const LEVEL = only ? { ...VILLAGE, placements: only.map((asset, i) => ({ asset, x: (i - (only.length - 1) / 2) * 10, z: 0, yaw: 0 })) } : VILLAGE;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hud = new Hud(document.getElementById('ui')!);
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: false });
@@ -239,7 +242,7 @@ const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_in
 /** Hooks for scripts/shot.mjs and the tests. */
 (window as any).__wd = {
   ready: true, gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '?', THREE,
-  game, scene, camera, pipe, fx, particles, view, env, ground, hud, rigs, vms, LEVEL, start, frame, advance, Bot, get bot() { return bot; }, get info() { return info; }, get simMs() { return simMs; },
+  game, lib, scene, camera, pipe, fx, particles, view, env, ground, hud, rigs, vms, LEVEL, start, frame, advance, Bot, get bot() { return bot; }, get info() { return info; }, get simMs() { return simMs; },
   bots(on: boolean) { botOn = on; },
   input(c: Partial<InputCmd> | null) { scripted = c; if (!c) { cmd.fire1 = cmd.fire2 = false; } else if (c.yaw !== undefined) cmd.yaw = c.yaw; },
   step(s: number) { const n = Math.max(1, Math.round(s * 60)); for (let i = 0; i < n; i++) advance(1 / 60); },

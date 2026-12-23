@@ -5,7 +5,7 @@ import type { BrushWorld } from './brush';
 import { clamp, dot, type V3 } from './math';
 
 export const MOVE = {
-  run: 7.2, sprint: 9.0, gravity: 20, jump: 6.75, friction: 6, stop: 2.5, accel: 10, airAccel: 1.15, step: 0.46,
+  run: 7.2, sprint: 9.0, airWish: 7.8, gravity: 20, jump: 6.75, friction: 6, stop: 2.5, accel: 10, airAccel: 1.0, softCap: 15, step: 0.46,
   walkNormal: 0.69, overclip: 1.001, half: { x: 0.36, y: 0.875, z: 0.36 }, eye: 1.58,
 };
 
@@ -102,7 +102,9 @@ export function pmove(w: BrushWorld, s: MoveState, cmd: InputCmd, dt: number): M
     if (sp2 > 1e-5 && s.knock <= 0) { const k = sp / sp2; v.x *= k; v.y *= k; v.z *= k; }
     if (v.x || v.z) res.stepped = stepSlide(false);
   } else {
-    accelerate(wd, wishSpeed, MOVE.airAccel);
+    // Gains taper off above softCap so a perfect run stays playable in a 70 m village.
+    const fast = Math.hypot(v.x, v.z) / MOVE.softCap, ease = fast > 1 ? Math.max(0, 1 - (fast - 1) * 2.2) : 1;
+    accelerate(wd, Math.min(wishSpeed, MOVE.airWish), MOVE.airAccel * (dot(v, wd) > 0 ? ease : 1));
     if (groundN) clipVel(v, groundN, MOVE.overclip);
     res.stepped = stepSlide(true);
   }
