@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Wizard Duel helper. Runs everything inside the dev container.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+export WD_UID=$(id -u) WD_GID=$(id -g)
+
+FILES=(-f compose.yaml)
+if docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}' 2>/dev/null | grep -qw nvidia; then
+  FILES+=(-f compose.gpu.yaml)
+fi
+dc() { docker compose "${FILES[@]}" "$@"; }
+run() { if [ -t 0 ] && [ -t 1 ]; then dc exec dev "$@"; else dc exec -T dev "$@"; fi; }
+url() {
+  local ip; ip=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+  echo "Wizard Duel (this machine): http://localhost:5173/"
+  echo "Wizard Duel (LAN):          http://${ip:-<this-machine-ip>}:5173/"
+}
+
+cmd=${1:-help}; shift || true
+case "$cmd" in
+  build)  dc build "$@" ;;
+  up)     dc up -d --wait "$@"; url ;;
+  down)   dc down "$@" ;;
+  logs)   dc logs -f --tail=100 dev ;;
+  url)    url ;;
+  sh)     dc exec dev bash ;;
+  run)    run "$@" ;;
+  assets) run npm run --silent assets -- "$@" ;;
+  shot)   run node scripts/shot.mjs "$@" ;;
+  smoke)  run bash scripts/smoke/run.sh ;;
+  test)   run npm test --silent -- "$@" ;;
+  check)  run npm run --silent check ;;
+  *) cat <<'USAGE'
+usage: ./wd <command>
+  build            build the dev container image
+  up               start the dev server and print its URLs
+  down             stop it
+  logs             follow the dev server log
+  url              print the URLs
+  assets [name..]  rebuild all textures and models, or only the named ones
+  shot ...         take screenshots (./wd shot --help)
+  smoke            run the environment smoke tests
+  check            type-check the code
+  test             run the simulation tests in headless Chromium
+  sh               open a shell in the container
+  run <cmd...>     run one command in the container
+USAGE
+  ;;
+esac

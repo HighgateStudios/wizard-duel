@@ -1,0 +1,18 @@
+name: wizard-duel
+services:
+  dev:
+    build: .
+    image: wizard-duel-dev:1
+    user: "${WD_UID:-1000}:${WD_GID:-1000}"
+    init: true
+    shm_size: 2gb          # Chromium needs more than Docker's 64 MB default
+    volumes:
+      - .:/app
+    ports:
+      - "0.0.0.0:5173:5173"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:5173/"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s

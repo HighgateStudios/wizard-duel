@@ -1,0 +1,28 @@
+# dependencies
+node_modules/
+.npm/
+
+# build output
+dist/
+.vite/
+*.tsbuildinfo
+
+# generated during asset builds and testing (rebuildable)
+.cache/
+shots/
+test-results/
+
+# Blender / Python leftovers
+*.blend1
+*.blend2
+__pycache__/
+*.pyc
+
+# local and editor files
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/
+*.log
+public/smoke/

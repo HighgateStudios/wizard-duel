@@ -1,0 +1,14 @@
+# Added automatically by ./wd when Docker has the NVIDIA runtime registered.
+services:
+  dev:
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: all
+      WD_GPU: "1"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
