@@ -17,7 +17,7 @@
   textures and sounds from code.
 - Any asset must be rebuildable with one command: `./wd assets <name>`.
 - No manual steps for the user.
-- Commit locally. Do not push.
+- Commit locally. Push only when the user asks.
 
 ## Seeing your work
 - Look at what you make: `./wd shot ...`, then read the PNG. Do not call visual work done unseen.
