@@ -62,7 +62,7 @@ const spawn = (x: number, z: number) => ({ p: v3(x, 0.05, z), yaw: Math.atan2(x,
 
 export const LEVEL: Level = {
   half: 35,
-  menu: { cam: { x: 0, y: 1.75, z: 12, yaw: 0, pitch: 0.03 }, blue: { x: -1.7, z: 7.4, yaw: Math.PI + 0.25 }, red: { x: 1.7, z: 7.4, yaw: Math.PI - 0.25 } },
+  menu: { cam: { x: 0, y: 1.75, z: 12, yaw: 0, pitch: 0.03 }, blue: { x: -1.12, z: 7.4, yaw: Math.PI + 0.12 }, red: { x: 1.12, z: 7.4, yaw: Math.PI - 0.12 } },
   spawns: [spawn(0.5, 27), spawn(0.5, -23), spawn(-28, 5), spawn(29, 0.5), spawn(-25, -25.5), spawn(24, 21.5), spawn(26.5, -25.5), spawn(-26, 21)],
   placements: rows.map(([asset, x, z, yaw = 0, y = 0]) => ({ asset, x, y, z, yaw: yaw * D })),
 };

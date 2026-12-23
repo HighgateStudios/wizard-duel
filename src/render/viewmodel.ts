@@ -16,7 +16,7 @@ export class ViewModel {
   private n = new Map<string, THREE.Object3D>(); private rest = new Map<string, THREE.Vector3>();
   private mats: THREE.MeshStandardMaterial[] = [];
   private sun = new THREE.DirectionalLight('#ffe9c6', 3.4); private hemi = new THREE.HemisphereLight('#bcd3ff', '#b09a78', 2.2); private glow = new THREE.PointLight('#fff', 0, 3, 1.4);
-  private t = 0; private phase = 0; private sway = new THREE.Vector2(); private bob = 0; private airY = 0; private lastYaw = 0; private lastPitch = 0; private land = 0; private raise = 0;
+  private t = 0; private phase = 0; private sway = new THREE.Vector2(); private bob = 0; private airY = 0; private lastYaw = 0; private lastPitch = 0; private land = 0; private raise = 0; private calm = 0;
   ready = false;
 
   constructor(private kind: 'blue' | 'red', lib: AssetLib, mats: Materials) {
@@ -62,6 +62,9 @@ export class ViewModel {
       R[0] = -0.45 * a * k * heavy; R[4] = 0.075 * a * k; R[5] = -0.16 * a * k * heavy; R[3] = -0.03 * a * k;
       Q[0] = 0.25 * a * k; Q[4] = 0.05 * a * k * heavy; Q[5] = -0.05 * a * k; Q[2] = -0.15 * a * k;
     }
+    // Between fights the free hand sinks out of the view
+    this.calm = damp(this.calm, w.flaming || c < 1.6 ? 0 : 1, w.flaming || c < 0.2 ? 22 : 3, dt);
+    Q[4] -= 0.075 * this.calm; Q[3] -= 0.035 * this.calm; Q[0] -= 0.16 * this.calm; R[4] -= 0.02 * this.calm; R[3] += 0.015 * this.calm;
     for (const [arm, v] of [['arm_R', R], ['arm_L', Q]] as const) { const o = g(arm), p = r(arm); o.rotation.set(v[0], v[1], v[2]); o.position.set(p.x + v[3], p.y + v[4], p.z + v[5]); }
 
     // Light it like the world around it
