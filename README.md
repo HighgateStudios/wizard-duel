@@ -54,6 +54,7 @@ the air.
 | `./wd check` | Type-check |
 | `./wd test` | Run the simulation tests in headless Chromium |
 | `./wd test wall` | Run only the tests whose name contains "wall" |
+| `./wd run node scripts/audiotest.mjs` | Check every synthesized sound, and write `shots/audio/duel.wav` to listen to |
 | `./wd e2e [url]` | Play the real page with clicks and keys, as both wizards |
 | `./wd checkasset house_a` | Check an asset against the budgets and physics rules |
 | `./wd smoke` | Check the toolchain: Blender, glTF-Transform, Three.js, screenshots |
