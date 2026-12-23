@@ -9,6 +9,8 @@
 - The dev server is always port 5173 on 0.0.0.0. People open it over plain HTTP from the LAN, so do
   not use browser APIs that need a secure context (WebGPU, AudioWorklet, `crypto.randomUUID`,
   clipboard, SharedArrayBuffer).
+- `./wd share` puts the built game on the public internet. Run it only when the user asks. The `web` container must
+  keep seeing only `dist`, and must stay off the dev server's network.
 
 ## Rules that do not bend
 - No downloaded or paid assets, accounts, or API keys. Models come from Blender Python scripts,

@@ -15,6 +15,21 @@ url() {
   echo "Wizard Duel (this machine): http://localhost:5173/"
   echo "Wizard Duel (LAN):          http://${ip:-<this-machine-ip>}:5173/"
 }
+public_url() { dc --profile share logs --no-log-prefix tunnel 2>/dev/null | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1; }
+share() {
+  mkdir -p dist
+  run npm run --silent build -- --logLevel warn
+  rm -rf dist/smoke
+  dc --profile share up -d --wait web
+  dc --profile share up -d --force-recreate --no-deps tunnel
+  local u; for _ in $(seq 60); do u=$(public_url || true); [ -n "$u" ] && break; sleep 0.5; done
+  [ -n "$u" ] || { echo "The tunnel did not start:"; dc --profile share logs --tail=15 tunnel; exit 1; }
+  # A new address takes a few seconds to exist. Ask Cloudflare's DNS directly, so the router never caches "not found".
+  local ok=; for _ in $(seq 40); do run curl -fs -m 5 --doh-url https://1.1.1.1/dns-query -o /dev/null "$u/" && { ok=1; break; }; sleep 1.5; done
+  [ -n "$ok" ] || { echo "$u was created but does not answer yet. Try it in a minute, or see: docker logs wizard-duel-tunnel-1"; exit 1; }
+  echo "Wizard Duel (anyone with this link): $u"
+  echo "Stop sharing with: ./wd unshare"
+}
 
 cmd=${1:-help}; shift || true
 case "$cmd" in
@@ -22,7 +37,9 @@ case "$cmd" in
   up)     dc up -d --wait "$@"; url ;;
   down)   dc down "$@" ;;
   logs)   dc logs -f --tail=100 dev ;;
-  url)    url ;;
+  share)  share ;;
+  unshare) dc --profile share rm -sf tunnel web ;;
+  url)    url; u=$(public_url || true); if [ -n "$u" ]; then echo "Wizard Duel (public):       $u"; fi ;;
   sh)     dc exec dev bash ;;
   run)    run "$@" ;;
   assets) run npm run --silent assets -- "$@" ;;
@@ -39,6 +56,8 @@ usage: ./wd <command>
   down             stop it
   logs             follow the dev server log
   url              print the URLs
+  share            put the finished game on a public Cloudflare address (new address each time)
+  unshare          take it offline
   assets [name..]  rebuild all textures and models, or only the named ones
   shot ...         take screenshots (./wd shot --help)
   smoke            run the environment smoke tests

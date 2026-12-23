@@ -16,3 +16,36 @@ services:
       interval: 10s
       timeout: 5s
       start_period: 90s
+
+  # ./wd share: the built game on a public Cloudflare address. Off by default, and never starts by itself.
+  web:                     # sees only the finished build, not the source
+    image: wizard-duel-dev:1
+    profiles: [share]
+    user: "${WD_UID:-1000}:${WD_GID:-1000}"
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    working_dir: /srv
+    entrypoint: []
+    command: [node, /app/node_modules/vite/bin/vite.js, preview, /srv, --host, 0.0.0.0, --port, "4173", --strictPort]
+    volumes:
+      - ./dist:/srv/dist:ro
+      - ./node_modules:/app/node_modules:ro
+    networks: [share]
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:4173/"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  tunnel:
+    # 2026.12.2
+    image: cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    profiles: [share]
+    command: [tunnel, --no-autoupdate, --url, "http://web:4173", --http-host-header, localhost]
+    depends_on: { web: { condition: service_healthy } }
+    networks: [share]      # cannot reach the dev server
+    restart: "no"
+
+networks:
+  share:

@@ -20,6 +20,20 @@ On a new Ubuntu machine, install Docker first (this is the only step that needs 
 sudo bash scripts/host-setup.sh
 ```
 
+## Sharing it over the internet
+
+```bash
+./wd share      # build the game and put it on a public Cloudflare address, then print the link
+./wd unshare    # take it offline
+```
+
+This uses a Cloudflare quick tunnel: no account, no router settings, nothing to install. The address is random
+and changes every time you run `./wd share`. Anyone with the link can open the game. They reach a container that
+holds only the finished build, never the source or the dev server. Sharing never starts by itself, not even after
+a reboot. Run `./wd share` again to publish newer code. `./wd url` shows the current link.
+
+There is no multiplayer yet: everyone who opens the link plays their own game against the bot.
+
 ## Playing
 
 Pick the blue (water) or red (fire) wizard. A bot plays the other. First to 7 wins, then the village
@@ -48,6 +62,7 @@ the air.
 | Command | What it does |
 | --- | --- |
 | `./wd up` / `down` / `logs` / `url` | Run the dev server, stop it, follow its log, print its URLs |
+| `./wd share` / `unshare` | Put the finished game on a public link, or take it offline |
 | `./wd assets` | Rebuild every texture and model |
 | `./wd assets house_a wizard_blue` | Rebuild only the named assets |
 | `./wd shot ...` | Take screenshots (below) |
