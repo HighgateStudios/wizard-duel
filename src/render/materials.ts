@@ -73,6 +73,7 @@ varying vec4 vState;
 varying vec3 vLocal;
 uniform sampler2D uNoise;
 uniform float uTime;
+uniform float uGlow;
 float wdHeat = 0.0;
 float wdWet = 0.0;
 #include <color_pars_fragment>`;
@@ -88,16 +89,17 @@ if (vState.x + vState.y + vState.z > 0.004) {
   diffuseColor.rgb *= 1.0 - 0.55 * rim * step(0.02, vState.x) * (1.0 - burnt);
   float crawl = texture2D(uNoise, nuv * 1.7 + vec2(uTime * 0.021, -uTime * 0.034)).a;
   float veins = smoothstep(0.70, 0.98, crawl) * (0.35 + 0.65 * burnt) + rim * 0.75;
-  wdHeat = vState.y * veins * (0.75 + 0.25 * sin(uTime * 7.0 + nz.g * 20.0));
+  wdHeat = uGlow * vState.y * veins * (0.75 + 0.25 * sin(uTime * 7.0 + nz.g * 20.0));
   wdWet = smoothstep(nz.g * 0.5, nz.g * 0.5 + 0.3, vState.z);
   diffuseColor.rgb *= mix(1.0, 0.52, wdWet);
 }`;
 
-export function patchState(mat: THREE.MeshStandardMaterial, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = '') {
+export function patchState(mat: THREE.MeshStandardMaterial, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = '', glow = 1) {
   const uState = { value: new THREE.Vector4(0, 0, 0, 0) };
   mat.userData.uState = uState;
   mat.onBeforeCompile = (s) => {
     s.uniforms.uState = uState;
+    s.uniforms.uGlow = { value: glow }; // how much burning surfaces light up: straw a lot, plaster barely
     s.uniforms.uTime = shared.uTime;
     s.uniforms.uNoise = shared.uNoise;
     s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', STATE_VERT_PARS).replace('#include <color_vertex>', STATE_VERT);
@@ -114,9 +116,9 @@ export function patchState(mat: THREE.MeshStandardMaterial, extra?: (s: THREE.We
   return mat;
 }
 
-const SURF: Record<string, { rough: number; metal?: number; bump?: number }> = {
-  timber: { rough: 0.82 }, planks: { rough: 0.8 }, boards: { rough: 0.78 }, thatch: { rough: 0.95 }, plaster: { rough: 0.92 }, stone: { rough: 0.84 },
-  cobble: { rough: 0.8 }, grass: { rough: 0.95 }, dirt: { rough: 0.95 }, shingle: { rough: 0.72 }, cloth: { rough: 0.95 },
+const SURF: Record<string, { rough: number; metal?: number; bump?: number; glow?: number }> = {
+  timber: { rough: 0.82 }, planks: { rough: 0.8 }, boards: { rough: 0.78 }, thatch: { rough: 0.95 }, plaster: { rough: 0.92, glow: 0.45 }, stone: { rough: 0.84 },
+  cobble: { rough: 0.8 }, grass: { rough: 0.95 }, dirt: { rough: 0.95 }, shingle: { rough: 0.72, glow: 0.5 }, cloth: { rough: 0.95 },
   robe: { rough: 0.9, bump: 0.7 }, iron: { rough: 0.45, metal: 0.55 }, leaf: { rough: 0.85 }, paint: { rough: 0.6, bump: 0.5 },
 };
 export const SURFACE_NAMES = Object.keys(SURF);
@@ -165,6 +167,6 @@ export class Materials {
     return patchState(new THREE.MeshStandardMaterial({
       name, vertexColors: true, roughness: d.rough, metalness: d.metal ?? 0,
       map: this.tex.get(name)!, normalMap: this.tex.get(name + '_n')!, normalScale: new THREE.Vector2(b, b),
-    }));
+    }), undefined, '', d.glow ?? 1);
   }
 }

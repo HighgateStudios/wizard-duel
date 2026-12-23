@@ -38,9 +38,10 @@ export class Ground {
           diffuseColor.rgb = mix(mix(cG, cD, wd), cC, wc) * vColor.b;
           vec2 luv = vW.xz / (uHalf * 2.0) + 0.5;
           if (all(greaterThan(luv, vec2(0.0))) && all(lessThan(luv, vec2(1.0)))) gLive = texture2D(tLive, luv);
-          float sc = smoothstep(gn2.r * 0.55, gn2.r * 0.55 + 0.28, gLive.r);
+          float rag = texture2D(uNoise, vW.xz * 1.9).r * 0.45 + gn2.r * 0.55;
+          float sc = smoothstep(0.10 + rag * 0.72, 0.34 + rag * 0.72, gLive.r * 1.08);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.028, 0.022, 0.020) * (0.6 + 1.6 * gn2.b), sc * 0.9);
-          wdWet = smoothstep(gn2.g * 0.45, gn2.g * 0.45 + 0.25, gLive.g);
+          wdWet = smoothstep(0.05 + rag * 0.62, 0.22 + rag * 0.62, gLive.g);
           diffuseColor.rgb *= mix(1.0, 0.46, wdWet);
           float crawlG = texture2D(uNoise, vW.xz * 0.9 + vec2(uTime * 0.02, -uTime * 0.03)).a;
           wdHeat = gLive.b * (0.25 + smoothstep(0.6, 0.95, crawlG)) * (1.0 - wdWet);`)

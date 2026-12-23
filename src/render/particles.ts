@@ -14,7 +14,7 @@ export const KINDS = {
   flame:   { sprite: 0, count: 4, life: [0.42, 0.85], size: [0.55, 1.0, 0.22], color: [[2.5, 1.35, 0.36], [2.0, 0.66, 0.07], [1.15, 0.17, 0.02], [0.22, 0.04, 0.03]], alpha: [0.6, 0.85, 0], add: 0.42, drag: 1.4, grav: -3.4, turb: 2.2, spin: 0.5 },
   jet:     { sprite: 0, count: 4, life: [0.34, 0.52], size: [0.16, 0.9, 1.25], color: [[3.2, 2.2, 1.0], [2.5, 0.95, 0.12], [1.4, 0.24, 0.03], [0.3, 0.05, 0.03]], alpha: [0.75, 0.75, 0], add: 0.5, drag: 1.1, grav: -2.2, turb: 1.4, spin: 3 },
   smoke:   { sprite: 4, count: 3, life: [1.8, 3.6], size: [0.5, 1.5, 2.6], color: [[0.20, 0.17, 0.16], [0.24, 0.22, 0.22], [0.36, 0.36, 0.38]], alpha: [0, 0.52, 0], add: 0, drag: 0.7, grav: -1.5, turb: 0.9, spin: 0.5, lit: true },
-  steam:   { sprite: 4, count: 3, life: [0.9, 2.0], size: [0.35, 1.45, 2.3], color: [[0.95, 0.98, 1.0], [0.86, 0.91, 0.96], [0.80, 0.86, 0.92]], alpha: [0.75, 0.6, 0], add: 0.05, drag: 1.7, grav: -2.6, turb: 1.4, spin: 0.7, lit: true },
+  steam:   { sprite: 4, count: 3, life: [0.9, 2.0], size: [0.35, 1.45, 2.3], color: [[0.60, 0.64, 0.69], [0.56, 0.61, 0.67], [0.52, 0.57, 0.64]], alpha: [0.70, 0.46, 0], add: 0.04, drag: 1.7, grav: -2.6, turb: 1.4, spin: 0.7, lit: true },
   mist:    { sprite: 4, count: 3, life: [0.4, 0.9], size: [0.3, 0.8, 1.3], color: [[0.42, 0.70, 0.98], [0.50, 0.74, 0.95]], alpha: [0.42, 0.26, 0], add: 0.1, drag: 2.2, grav: 1.0, turb: 0.5, spin: 0.6, lit: true },
   dust:    { sprite: 4, count: 3, life: [0.8, 1.9], size: [0.4, 1.3, 2.1], color: [[1, 1, 1]], alpha: [0.6, 0.42, 0], add: 0, drag: 2.2, grav: -0.25, turb: 0.4, spin: 0.5, lit: true },
   ember:   { sprite: 15, life: [0.9, 2.4], size: [0.055, 0.05, 0.015], color: [[5, 2.4, 0.5], [4, 1.1, 0.1], [1.6, 0.2, 0.03]], alpha: [1, 1, 0], add: 1, drag: 0.8, grav: -1.5, turb: 5, spin: 4 },
@@ -58,6 +58,7 @@ export class Particles {
         attribute vec4 iPos, iCol, iMisc, iVel; // pos+size, premultiplied-ready color, (rot, sprite, additive, flat), velocity+stretch
         varying vec2 vUv; varying vec4 vCol; varying float vAdd; varying vec3 vRay;
         void main(){
+          float near = 0.0; vec3 shade = vec3(1.0);
           float c = cos(iMisc.x), s = sin(iMisc.x);
           vec2 q = position.xy;
           vec3 wp;
@@ -68,12 +69,16 @@ export class Particles {
               vec3 view = normalize(cameraPosition - iPos.xyz), v = iVel.xyz - view * dot(iVel.xyz, view);
               float L = length(v); vec3 ax = L > 0.01 ? v / L : up, sd = normalize(cross(ax, view));
               wp = iPos.xyz + sd * q.x * iPos.w + ax * q.y * (iPos.w + L * iVel.w);
-            } else { vec2 r = vec2(q.x * c - q.y * s, q.x * s + q.y * c); wp = iPos.xyz + (right * r.x + up * r.y) * iPos.w; }
+            } else { vec2 r = vec2(q.x * c - q.y * s, q.x * s + q.y * c); wp = iPos.xyz + (right * r.x + up * r.y) * iPos.w; near = iPos.w * 0.6;
+              if (iMisc.w < -0.5) shade = mix(vec3(0.60, 0.64, 0.74), vec3(1.22, 1.16, 1.06), clamp(r.y * 0.42 + r.x * 0.12 + 0.55, 0.0, 1.0)); }
           }
           vec2 cell = vec2(mod(iMisc.y, 4.0), floor(iMisc.y / 4.0));
           vUv = (cell + vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5) * 0.985 + 0.0075) / 4.0; vUv.y = 1.0 - vUv.y;
-          vCol = iCol; vAdd = iMisc.z; vRay = wp - cameraPosition;
-          gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+          vCol = vec4(iCol.rgb * shade, iCol.a); vAdd = iMisc.z; vRay = wp - cameraPosition;
+          vec4 vp = viewMatrix * vec4(wp, 1.0);
+          gl_Position = projectionMatrix * vp;
+          // Test puffs as if they were half a radius closer, so they do not end in a hard line where they enter a wall.
+          if (near > 0.0) { vec4 k = projectionMatrix * vec4(vp.xy, min(vp.z + near, -0.1), 1.0); gl_Position.z = k.z / k.w * gl_Position.w; }
         }`,
       fragmentShader: `
         uniform sampler2D tex; varying vec2 vUv; varying vec4 vCol; varying float vAdd; varying vec3 vRay;
@@ -156,7 +161,7 @@ export class Particles {
       const lit = k.lit ? 1.35 : 1;
       P[o] = f[b]; P[o + 1] = f[b + 1]; P[o + 2] = f[b + 2]; P[o + 3] = sz * f[b + 8] * 0.5;
       C[o] = (A[0] + (B[0] - A[0]) * cf) * f[b + 11] * lit; C[o + 1] = (A[1] + (B[1] - A[1]) * cf) * f[b + 12] * lit; C[o + 2] = (A[2] + (B[2] - A[2]) * cf) * f[b + 13] * lit; C[o + 3] = al * f[b + 14];
-      M[o] = f[b + 9]; M[o + 1] = this.sprite[i]; M[o + 2] = k.add; M[o + 3] = k.flat ? 1 : 0;
+      M[o] = f[b + 9]; M[o + 1] = this.sprite[i]; M[o + 2] = k.add; M[o + 3] = k.flat ? 1 : k.lit ? -1 : 0;
       V[o] = f[b + 3]; V[o + 1] = f[b + 4]; V[o + 2] = f[b + 5]; V[o + 3] = k.stretch ?? 0;
     }
     for (const a of [this.aPos, this.aCol, this.aMisc, this.aVel]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }

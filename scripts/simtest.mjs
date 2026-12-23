@@ -131,6 +131,35 @@ const T = {
     const s0 = window.__steam; tick(0.4, {});
     return [g.projectiles.length === 0 && window.__steam > s0, `${g.projectiles.length} projectiles left`];
   },
+  // ---- layout
+  'every asset in the layout exists'() {
+    const { wd, g } = setup('blue'), want = new Set(wd.LEVEL.placements.map((p) => p.asset)), miss = [...want].filter((n) => !wd.lib.structures.has(n));
+    return [!miss.length && g.structures.list.length === wd.LEVEL.placements.length, miss.length ? `missing: ${miss.join(' ')}` : `${want.size} assets placed ${g.structures.list.length} times, ${g.structures.elements.length} elements`];
+  },
+  'structures do not run into each other'() {
+    const { g } = setup('blue'), bad = [], join = /^(wall|gate|tower|stairs|fieldwall|fence)/;
+    const deep = (a, b) => { // how far two convex hulls overlap, by the best separating axis among their face normals
+      let best = 1e9;
+      for (const [p, q] of [[a, b], [b, a]]) for (let i = 0; i < p.planes.length; i += 4) { let m = 1e9; for (let k = 0; k < q.points.length; k += 3) m = Math.min(m, q.points[k] * p.planes[i] + q.points[k + 1] * p.planes[i + 1] + q.points[k + 2] * p.planes[i + 2] - p.planes[i + 3]); best = Math.min(best, -m); }
+      return best;
+    };
+    const L = g.structures.list;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j];
+      if (['x', 'y', 'z'].some((k) => a.min[k] > b.max[k] || b.min[k] > a.max[k]) || (join.test(a.def.name) && join.test(b.def.name))) continue;
+      let w = 0; for (const e of a.els) for (const f of b.els) if (!['x', 'y', 'z'].some((k) => e.hull.min[k] > f.hull.max[k] || f.hull.min[k] > e.hull.max[k])) w = Math.max(w, deep(e.hull, f.hull));
+      if (w > 0.12) bad.push(`${a.def.name}(${a.at.x},${a.at.z})+${b.def.name}(${b.at.x},${b.at.z}) ${w.toFixed(2)}`);
+    }
+    return [!bad.length, bad.length ? bad.join('; ') : `${L.length} structures`];
+  },
+  'spawn points are open and connected, and high ground can be reached'() {
+    const { wd, g } = setup('blue'), nav = new wd.Bot(g, 0).nav, S = wd.LEVEL.spawns, H = { x: 0.36, y: 0.875, z: 0.36 };
+    const stuck = S.filter((s) => { const c = { x: s.p.x, y: s.p.y + 0.9, z: s.p.z }; return g.brushes.trace(c, c, H.x, H.y, H.z).startSolid; }).length;
+    const far = S.filter((s) => { const p = nav.path(s.p, { x: 3, y: 0, z: 3 }), e = p.at(-1); return !e || Math.hypot(e.x - 3, e.z - 3) > 1.6; }).length;
+    const goals = { 'wall walk': [10, 3.6, -30], 'other wall walk': [-10, 3.6, -30], 'over the gate': [0, 3.6, -30] }, no = [];
+    for (const [n, [x, y, z]] of Object.entries(goals)) { const e = nav.path({ x: 0.5, y: 0, z: 12 }, { x, y, z }).at(-1); if (!e || Math.abs(e.y - y) > 0.5 || Math.hypot(e.x - x, e.z - z) > 2) no.push(`${n} (${e ? [e.x, e.y, e.z].map((v) => v.toFixed(1)) : 'no path'})`); }
+    return [!stuck && !far && !no.length, `${S.length} spawns, ${stuck} blocked, ${far} cut off${no.length ? `, unreachable: ${no.join(', ')}` : ', walls reachable'}`];
+  },
   // ---- game
   'bot against bot plays a full duel'() {
     const { wd, g } = setup('blue');
