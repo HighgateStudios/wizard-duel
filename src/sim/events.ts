@@ -13,7 +13,8 @@ export type GameEvent =
   | { t: 'burnout'; p: V3; mat: string; size: number }
   | { t: 'steam'; p: V3; amount: number }
   | { t: 'groundfire'; p: V3; out: boolean }
-  | { t: 'jump' | 'respawn'; who: number; p: V3 }
+  | { t: 'jump'; who: number; p: V3 }
+  | { t: 'respawn'; who: number; p: V3; yaw: number }
   | { t: 'land'; who: number; p: V3; speed: number }
   | { t: 'step'; who: number; p: V3 }
   | { t: 'hurt'; who: number; by: number; amount: number; p: V3; kind: Spell | 'burn' | 'debris'; dir: V3 }

@@ -240,7 +240,7 @@ try {
     // ---- the way a player gets there: menu, click, real output device, pause
     const live = await open('/?shot=1');
     await live.evaluate(() => __wd.step(0.5)); // the menu is on screen for a moment
-    await live.locator('.pick.r').click({ timeout: 10000 });
+    await live.getByText('Play fire').click({ timeout: 10000 });
     const lv = await live.evaluate(async (seconds) => {
       const wd = __wd, sfx = window.__sfx, mine = new wd.Bot(wd.game, wd.game.wizards.findIndex((w) => w.kind === 'red')), wait = (t) => new Promise((r) => setTimeout(r, t));
       const inWorker = performance.getEntriesByType('resource').some((e) => e.name.includes('/audio/worker')); await sfx.bank.ready;

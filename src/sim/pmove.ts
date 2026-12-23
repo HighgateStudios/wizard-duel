@@ -10,7 +10,11 @@ export const MOVE = {
 };
 
 /** One frame of input. A local player, a bot, or a remote server can all produce this. */
-export interface InputCmd { yaw: number; pitch: number; fwd: number; side: number; jump: boolean; sprint: boolean; fire1: boolean; fire2: boolean }
+export interface InputCmd {
+  yaw: number; pitch: number; fwd: number; side: number; jump: boolean; sprint: boolean; fire1: boolean; fire2: boolean;
+  seq?: number;  // remote players: number of this input
+  view?: number; // remote players: the tick their screen showed the opponent at
+}
 export const emptyCmd = (): InputCmd => ({ yaw: 0, pitch: 0, fwd: 0, side: 0, jump: false, sprint: false, fire1: false, fire2: false });
 
 /** The part of a wizard that movement reads and writes. Plain data, safe to serialize. */

@@ -1,5 +1,6 @@
 // Walkable-surface grid for the bot. Each column can hold several levels (ground, wall walk, rooftops).
 import type { BrushWorld } from './brush';
+import type { GameEvent } from './events';
 import { v3, type V3 } from './math';
 import { MOVE } from './pmove';
 
@@ -16,6 +17,11 @@ export class NavGrid {
     for (let i = 0; i < this.n * this.n; i++) this.cols.push([]);
     for (let i = 0; i < this.n * this.n; i++) this.surfaces(i);
     for (let i = 0; i < this.n * this.n; i++) this.link(i);
+  }
+  /** A separate copy, much quicker than surveying the village again. */
+  clone(): NavGrid {
+    const g: NavGrid = Object.create(NavGrid.prototype);
+    return Object.assign(g, this, { nodes: this.nodes.map((n) => ({ ...n, out: [...n.out] })), cols: this.cols.map((c) => [...c]), dirty: new Set(this.dirty) });
   }
   private pos(i: number): [number, number] { return [((i % this.n) + 0.5) * this.size - this.half + 0.5, (Math.floor(i / this.n) + 0.5) * this.size - this.half + 0.5]; }
   private col(x: number, z: number) {
@@ -66,6 +72,9 @@ export class NavGrid {
     }
   }
 
+  observe(e: GameEvent) {
+    if (e.t === 'break' || e.t === 'collapse' || e.t === 'burnout') this.invalidate({ x: e.p.x - e.size / 2, y: 0, z: e.p.z - e.size / 2 }, { x: e.p.x + e.size / 2, y: 0, z: e.p.z + e.size / 2 });
+  }
   /** The world changed inside this box: refresh those columns a few at a time. */
   invalidate(min: V3, max: V3) {
     for (let x = min.x - 0.8; x <= max.x + 0.8; x += this.size) for (let z = min.z - 0.8; z <= max.z + 0.8; z += this.size) { const c = this.col(x, z); if (c >= 0) this.dirty.add(c); }

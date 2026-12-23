@@ -33,14 +33,16 @@ export class AssetLib {
   models = new Map<string, ModelAsset>();
   names: string[] = [];
   private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  /** `read` fetches a file under public/. The match server passes one that reads from disk. */
+  constructor(private read = async (path: string) => (await fetch(path)).arrayBuffer()) {}
 
   async loadAll(only?: string[]) {
-    this.names = await (await fetch('/assets/manifest.json')).json();
+    this.names = JSON.parse(new TextDecoder().decode(await this.read('/assets/manifest.json')));
     await Promise.all((only ?? this.names).map((n) => this.load(n)));
   }
 
   async load(name: string) {
-    const gltf = await this.loader.loadAsync(`/assets/${name}.glb`);
+    const gltf = await this.loader.parseAsync(await this.read(`/assets/${name}.glb`), '');
     let meta: any = null;
     gltf.scene.traverse((o) => { if (typeof o.userData.wd === 'string') meta = JSON.parse(o.userData.wd); });
     if (!meta) throw new Error(`${name}.glb has no "wd" metadata; build it through wdkit`);

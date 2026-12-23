@@ -1,5 +1,6 @@
 // The whole duel, with no rendering in it. Feed it one InputCmd per wizard per tick and read the state back.
-// A remote player only needs to supply InputCmds (or overwrite a WizardState) in place of the bot.
+// Three places run it: the browser (solo, against the bot), the match server (server/), and the browser again as a
+// `mirror` of that server, where only the player's own wizard moves ahead of what the server has confirmed.
 import { BrushWorld } from './brush';
 import { DebrisWorld } from './debris';
 import type { GameEvent, Spell } from './events';
@@ -16,8 +17,9 @@ export const RESPAWN = 3;
 export interface WizardState extends MoveState {
   id: number; kind: Kind; yaw: number; pitch: number; hp: number; mana: number; alive: boolean; respawnIn: number;
   cool1: number; cool2: number; castAge: number; castSpell: Spell; flaming: boolean; burn: number; wet: number; sinceHurt: number; score: number; stride: number; shield: number;
+  ticks: number; // inputs run so far
 }
-export interface Projectile { id: number; owner: number; spell: 'bolt' | 'fireball'; p: V3; prev: V3; v: V3; age: number }
+export interface Projectile { id: number; owner: number; spell: 'bolt' | 'fireball'; p: V3; prev: V3; v: V3; age: number; seq: number /* input that cast it */ }
 export interface Wave { id: number; owner: number; p: V3; prev: V3; dir: V3; gone: number; energy: number; hit: Set<number>; hitWizard: boolean; onFire: Map<number, boolean> }
 export interface GroundFire { id: number; p: V3; age: number; life: number; r: number }
 
@@ -28,13 +30,20 @@ export const SPELLS = {
   flame: { range: 9.5, manaPerSec: 24, damage: 1.9, tick: 0.05 },
 };
 
+const TRAIL = 32;    // ticks of wizard positions kept, about a quarter of a second
+const MAX_NUDGE = 8; // ticks a remote player's projectile may start ahead
+
 type Mark = { x: number; z: number; yaw: number };
 export interface Level { half: number; spawns: { p: V3; yaw: number }[]; placements: Placement[]; menu: { cam: { x: number; y: number; z: number; yaw: number; pitch: number }; blue: Mark; red: Mark } }
 
 export class Game {
   brushes = new BrushWorld();
   events: GameEvent[] = [];
-  debris = new DebrisWorld((e) => this.events.push(e));
+  /** What loose pieces report. A match server leaves this to the clients, which move their own copies. */
+  debrisEvent: ((e: GameEvent) => void) | null = (e) => this.events.push(e);
+  debris = new DebrisWorld((e) => this.debrisEvent?.(e));
+  /** True in a browser that follows a match server. */
+  mirror = false;
   rng = new Rng(1234);
   structures = new StructureWorld(this.brushes, this.debris, (e) => this.events.push(e), this.rng);
   wizards: WizardState[];
@@ -44,14 +53,16 @@ export class Game {
   time = 0;
   over = 0; // seconds left on the victory screen
   winner = -1;
-  private tick = 0;
+  tick = 0;
+  private replaying = false;
+  private trail: V3[][] = [[], []]; // where each wizard was lately
   private nextId = 1;
   private flameT = 0;
 
   constructor(public level: Level, kinds: [Kind, Kind] = ['blue', 'red']) {
     this.wizards = kinds.map((kind, id) => ({
       id, kind, pos: v3(), vel: v3(), yaw: 0, pitch: 0, onGround: false, jumpHeld: false, sprinting: false, knock: 0, canSprint: true, hp: 100, mana: 100, alive: true,
-      respawnIn: 0, cool1: 0, cool2: 0, castAge: 9, castSpell: kind === 'blue' ? 'bolt' : 'fireball', flaming: false, burn: 0, wet: 0, sinceHurt: 9, score: 0, stride: 0, shield: 0,
+      respawnIn: 0, cool1: 0, cool2: 0, castAge: 9, castSpell: kind === 'blue' ? 'bolt' : 'fireball', flaming: false, burn: 0, wet: 0, sinceHurt: 9, score: 0, stride: 0, shield: 0, ticks: 0,
     }));
   }
 
@@ -79,16 +90,17 @@ export class Game {
     const ranked = (ok.length ? ok : s).slice().sort((a, b) => dist(b.p, other.pos) - dist(a.p, other.pos));
     const pick = this.time === 0 ? s[w.id % s.length] : ranked[Math.floor(this.rng.next() * Math.min(3, ranked.length))];
     Object.assign(w, { pos: copy(pick.p), vel: v3(), yaw: pick.yaw, pitch: 0, hp: 100, mana: 100, alive: true, respawnIn: 0, burn: 0, wet: 0, cool1: 0.3, cool2: 0.3, castAge: 9, knock: 0, sinceHurt: 9, flaming: false, shield: 1.2 });
-    this.events.push({ t: 'respawn', who: w.id, p: copy(w.pos) });
+    this.events.push({ t: 'respawn', who: w.id, p: copy(w.pos), yaw: w.yaw });
   }
 
-  /** Advance by one tick (1/120 s). */
-  step(cmds: InputCmd[]) {
+  /** Advance by one tick (1/120 s). A remote player's inputs arrive unevenly, so theirs is a list: none, one, or several to catch up. */
+  step(cmds: (InputCmd | InputCmd[])[]) {
     const dt = TICK;
     this.time += dt;
     this.tick++;
     if (this.over > 0) { this.over -= dt; if (this.over <= 0) this.restart(); }
-    this.wizards.forEach((w, i) => this.wizard(w, cmds[i], dt));
+    this.wizards.forEach((w, i) => { const c = cmds[i]; if (Array.isArray(c)) for (const k of c) this.wizard(w, k, dt); else this.wizard(w, c, dt); });
+    this.wizards.forEach((w, i) => { this.trail[i][this.tick % TRAIL] = copy(w.pos); });
     this.moveProjectiles(dt);
     if (this.tick % 2 === 0) {
       const d2 = dt * 2;
@@ -98,6 +110,22 @@ export class Game {
       this.debris.step(this.wizards);
       this.crush();
     }
+  }
+
+  /** Mirror only: run one of our own inputs ahead of the server. `again` repeats one the server has not confirmed yet, without effects. */
+  predict(w: WizardState, cmd: InputCmd, again: boolean) {
+    const events = this.events;
+    if (again) this.events = [];
+    this.replaying = again;
+    this.wizard(w, cmd, TICK);
+    this.replaying = false;
+    this.events = events;
+  }
+
+  /** Where a wizard stood when the tick `view` was on the shooter's screen. */
+  private seen(w: WizardState, view?: number): V3 {
+    const at = view === undefined ? undefined : this.trail[w.id][clamp(view, this.tick - TRAIL + 1, this.tick - 1) % TRAIL];
+    return at && dist(at, w.pos) < 4 ? v3(at.x, at.y + 1.05, at.z) : this.chest(w);
   }
 
   restart() {
@@ -113,6 +141,7 @@ export class Game {
   // ------------------------------------------------------------ wizards
 
   private wizard(w: WizardState, cmd: InputCmd, dt: number) {
+    w.ticks++;
     w.castAge += dt; w.sinceHurt += dt;
     w.cool1 = Math.max(0, w.cool1 - dt); w.cool2 = Math.max(0, w.cool2 - dt);
     w.shield = Math.max(0, w.shield - dt); w.wet = Math.max(0, w.wet - dt * 0.24);
@@ -120,7 +149,8 @@ export class Game {
       w.flaming = false;
       const idle = { ...cmd, fwd: 0, side: 0, jump: false, sprint: false };
       pmove(this.brushes, w, idle, dt);
-      if (this.over <= 0 && (w.respawnIn -= dt) <= 0) this.spawn(w);
+      if (this.mirror) w.respawnIn = Math.max(0, w.respawnIn - dt);
+      else if (this.over <= 0 && (w.respawnIn -= dt) <= 0) this.spawn(w);
       return;
     }
     w.yaw = cmd.yaw; w.pitch = clamp(cmd.pitch, -1.54, 1.54);
@@ -132,19 +162,19 @@ export class Game {
       w.stride += Math.hypot(w.vel.x, w.vel.z) * dt;
       if (w.stride > 2.3) { w.stride = 0; this.events.push({ t: 'step', who: w.id, p: copy(w.pos) }); }
     }
-    if (w.pos.y < -10) this.hurt(w, w.id, 999, 'debris', v3());
+    if (w.pos.y < -10 && !this.mirror) this.hurt(w, w.id, 999, 'debris', v3());
     w.mana = Math.min(100, w.mana + dt * (w.flaming ? 0 : 13));
     if (w.sinceHurt > 6) w.hp = Math.min(100, w.hp + dt * 6);
     // Standing in or beside fire
-    if (this.tick % 12 === 0) {
+    if (w.ticks % 12 === 0 && !this.mirror) {
       let near = 0;
       this.structures.within(v3(w.pos.x, w.pos.y + 0.5, w.pos.z), 0.75, (e) => { if (e.burning) near = 1; });
       for (const f of this.fires) if (dist(f.p, w.pos) < f.r + 0.3) near = 1;
       if (near && w.wet < 0.35) w.burn = Math.max(w.burn, w.kind === 'red' ? 0.6 : 1.4);
     }
-    if (w.burn > 0) {
+    if (w.burn > 0 && !this.mirror) {
       if (w.wet > 0.35) { this.events.push({ t: 'steam', p: this.chest(w), amount: 0.6 }); w.burn = 0; }
-      else { w.burn -= dt; if (this.tick % 30 === 0) this.hurt(w, this.lastBurner(w), w.kind === 'red' ? 1 : 2, 'burn', v3()); }
+      else { w.burn -= dt; if (w.ticks % 30 === 0) this.hurt(w, this.lastBurner(w), w.kind === 'red' ? 1 : 2, 'burn', v3()); }
     }
     if (this.over > 0 || !w.alive) { w.flaming = false; return; }
     this.cast(w, cmd, dt);
@@ -171,8 +201,9 @@ export class Game {
         if (w.mana >= SPELLS.wave.mana) {
           w.mana -= SPELLS.wave.mana; w.cool2 = SPELLS.wave.cool; w.cool1 = Math.max(w.cool1, 0.35);
           w.castAge = 0; w.castSpell = 'wave';
+          if (this.replaying) return;
           const d = lookDir(w.yaw, 0), start = mad(v3(w.pos.x, w.pos.y, w.pos.z), d, 1.4);
-          this.waves.push({ id: this.nextId++, owner: w.id, p: start, prev: copy(start), dir: d, gone: 0, energy: 100, hit: new Set(), hitWizard: false, onFire: new Map() });
+          if (!this.mirror) this.waves.push({ id: this.nextId++, owner: w.id, p: start, prev: copy(start), dir: d, gone: 0, energy: 100, hit: new Set(), hitWizard: false, onFire: new Map() });
           // The splash puts the caster out, but does not leave them fireproof
           if (w.burn > 0) { w.burn = 0; this.events.push({ t: 'steam', p: this.chest(w), amount: 0.8 }); }
           w.wet = Math.max(w.wet, 0.3);
@@ -182,41 +213,53 @@ export class Game {
         w.cool2 = 0.4;
         this.events.push({ t: 'empty', who: w.id });
       }
-      if (cmd.fire1 && w.cool1 <= 0) this.shoot(w, 'bolt');
+      if (cmd.fire1 && w.cool1 <= 0) this.shoot(w, 'bolt', cmd);
     } else {
       if (cmd.fire2 && (w.mana > (wasFlaming ? 1 : 12))) {
         w.flaming = true;
         w.castAge = 0; w.castSpell = 'flame';
         w.mana = Math.max(0, w.mana - SPELLS.flame.manaPerSec * dt);
+        if (this.replaying) return;
         if (!wasFlaming) { this.events.push({ t: 'cast', who: w.id, spell: 'flame', p: this.muzzle(w).from, dir: lookDir(w.yaw, w.pitch) }); this.flameT = 0; }
-        if ((this.flameT -= dt) <= 0) { this.flameT = SPELLS.flame.tick; this.flameTick(w); }
+        if ((this.flameT -= dt) <= 0) { this.flameT = SPELLS.flame.tick; this.flameTick(w, cmd); }
         return;
       }
       if (cmd.fire2 && !wasFlaming && w.cool2 <= 0) { w.cool2 = 0.5; this.events.push({ t: 'empty', who: w.id }); }
-      if (cmd.fire1 && w.cool1 <= 0) this.shoot(w, 'fireball');
+      if (cmd.fire1 && w.cool1 <= 0) this.shoot(w, 'fireball', cmd);
     }
   }
 
-  private shoot(w: WizardState, spell: 'bolt' | 'fireball') {
-    const S = SPELLS[spell], { from, dir } = this.muzzle(w);
+  private shoot(w: WizardState, spell: 'bolt' | 'fireball', cmd: InputCmd) {
+    const S = SPELLS[spell];
     w.cool1 = S.cool; w.castAge = 0; w.castSpell = spell;
-    this.projectiles.push({ id: this.nextId++, owner: w.id, spell, p: from, prev: copy(from), v: scale(dir, S.speed), age: 0 });
+    if (this.replaying) return;
+    const { from, dir } = this.muzzle(w), v = scale(dir, S.speed);
     this.events.push({ t: 'cast', who: w.id, spell, p: copy(from), dir });
+    // A remote player cast this a moment ago: start it where it would be by now, so they need not aim ahead of their own lag
+    let p = from;
+    const late = cmd.view === undefined ? 0 : clamp(this.tick - cmd.view, 0, MAX_NUDGE), foe = this.foe(w);
+    if (late > 0) {
+      const to = mad(from, v, late * TICK), t = this.brushes.trace(from, to, 0.17, 0.17, 0.17);
+      if (t.frac === 1 && !t.startSolid && !(foe.alive && segBox(from, to, foe, 0.17))) p = to;
+    }
+    this.projectiles.push({ id: this.mirror ? -this.nextId++ : this.nextId++, owner: w.id, spell, p, prev: copy(p), v, age: 0, seq: cmd.seq ?? 0 });
   }
 
-  private flameTick(w: WizardState) {
+  private flameTick(w: WizardState, cmd: InputCmd) {
     const { from, dir } = this.muzzle(w), F = SPELLS.flame;
     const j = norm(add(dir, v3(this.rng.range(-0.07, 0.07), this.rng.range(-0.05, 0.05), this.rng.range(-0.07, 0.07))));
     let to = mad(from, j, F.range), hit = false;
     // Water walls stop fire
     for (const wv of this.waves) {
       const k = segPoint(from, to, add(wv.p, v3(0, 0.9, 0)));
-      if (k.d < 1.9) { to = k.p; this.events.push({ t: 'steam', p: copy(to), amount: 0.6 }); wv.energy -= 6; }
+      if (k.d < 1.9) { to = k.p; if (!this.mirror) this.events.push({ t: 'steam', p: copy(to), amount: 0.6 }); wv.energy -= 6; }
     }
     const t = this.brushes.trace(from, to, 0.12, 0.12, 0.12);
     if (t.frac < 1) { to = t.end; hit = true; }
+    this.events.push({ t: 'flame', who: w.id, from: copy(from), to: copy(to), hit });
+    if (this.mirror) return;
     const foe = this.foe(w);
-    if (foe.alive && segPoint(from, to, this.chest(foe)).d < 0.95 && this.brushes.clear(this.eye(w), this.chest(foe))) {
+    if (foe.alive && segPoint(from, to, this.seen(foe, cmd.view)).d < 0.95 && this.brushes.clear(this.eye(w), this.chest(foe))) {
       if (foe.wet < 0.35) { foe.burn = Math.max(foe.burn, 2.4); this.burner[foe.id] = w.id; }
       this.hurt(foe, w.id, F.damage * (foe.wet > 0.35 ? 0.5 : 1), 'flame', scale(dir, 0.25));
     }
@@ -225,7 +268,6 @@ export class Game {
       this.debris.shove(to, 1.2, 0.6, undefined, 0, 0.25);
       if (t.normal.y > 0.7) this.addFire(to, 0.75, 4.5);
     } else this.structures.heatAround(to, 0.7, 0.08);
-    this.events.push({ t: 'flame', who: w.id, from: copy(from), to: copy(to), hit });
   }
 
   addFire(p: V3, r: number, life: number) {

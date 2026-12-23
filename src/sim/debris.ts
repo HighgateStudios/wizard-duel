@@ -24,6 +24,9 @@ export class DebrisWorld {
   private statics = new Map<object, RAPIER.Collider>();
   private pushers: RAPIER.RigidBody[] = [];
   private nextId = 1;
+  /** A server listens here, so that clients can throw the same pieces. */
+  onSpawn: ((el: Element, cell: number, vel: V3) => void) | null = null;
+  onShove: ((p: V3, radius: number, speed: number, dir: V3 | undefined, wet: number, heat: number) => void) | null = null;
   constructor(private emit: (e: GameEvent) => void) {}
 
   static ready = () => RAPIER.init();
@@ -49,6 +52,7 @@ export class DebrisWorld {
   }
 
   spawn(el: Element, cell: number, center: V3, hull: { points: Float32Array; min: V3; max: V3 }, vel: V3, density: number) {
+    this.onSpawn?.(el, cell, vel);
     while (this.list.length >= MAX_DEBRIS) this.kill(0);
     const pts = new Float32Array(hull.points.length);
     for (let i = 0; i < pts.length; i += 3) { // a touch smaller, so pieces do not start wedged together
@@ -79,6 +83,7 @@ export class DebrisWorld {
 
   /** Radial shove, plus an optional direction. Used by explosions and water. */
   shove(p: V3, radius: number, speed: number, dir?: V3, wet = 0, heat = 0) {
+    if (this.list.length) this.onShove?.(p, radius, speed, dir, wet, heat);
     for (const d of this.list) {
       const k = dist(d.pos, p);
       if (k > radius) continue;

@@ -10,7 +10,7 @@
   not use browser APIs that need a secure context (WebGPU, AudioWorklet, `crypto.randomUUID`,
   clipboard, SharedArrayBuffer).
 - `./wd share` puts the built game on the public internet. Run it only when the user asks. The `web` container must
-  keep seeing only `dist`, and must stay off the dev server's network.
+  keep seeing only `dist` and `dist-server` (one bundled file), and must stay off the dev server's network.
 
 ## Rules that do not bend
 - No downloaded or paid assets, accounts, or API keys. Models come from Blender Python scripts,
@@ -28,7 +28,15 @@
 - `public/`  generated GLBs and textures (committed, so a fresh clone runs)
 - `src/`     game code
 - `scripts/` screenshot tool, tests, host setup
-- `src/sim/` never imports rendering code: wizard state and input stay plain data so a server can drive them
+- `src/net/`  message format and the browser's side of a match. `server/` the match server (Node)
+- `src/sim/` never imports rendering code or browser features: the match server runs it too
+
+## Two players
+- The server decides everything. Browsers send inputs, never positions or hits. Treat every message as hostile.
+- Anything that moves a wizard (`pmove`, and the part of `Game.wizard` before it) must depend only on the wizard's
+  state, the input, and the solid world. If it reads anything else, prediction breaks and `./wd net` says so.
+- New visible state on a wizard, element, or spell has to be added to `src/net/codec.ts`. Then raise `PROTOCOL`.
+- After changing `src/sim`, `src/net`, or `server`, run `./wd net` and `./wd duo` as well as `./wd test`.
 
 # Art rules
 

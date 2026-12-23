@@ -17,6 +17,7 @@ export class Hud {
   onPick: (k: Kind) => void = () => {};
   onResume: () => void = () => {};
   onQuit: () => void = () => {};
+  onInvite: (k: Kind) => void = () => {};
 
   constructor(root: HTMLElement) {
     root.innerHTML = `
@@ -25,7 +26,7 @@ export class Hud {
         <div class="arrow" data-e="arrow"></div>
         <div class="cross" data-e="cross"><svg viewBox="0 0 30 30" width="30" height="30" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 3v6M15 21v6M3 15h6M21 15h6"/><circle cx="15" cy="15" r="1.4" fill="#fff" stroke="none"/></svg></div>
         <div class="speed" data-e="speed"></div>
-        <div class="score"><span class="b" data-e="sb">0</span><small>first to ${WIN_SCORE}</small><span class="r" data-e="sr">0</span></div>
+        <div class="score"><span class="b" data-e="sb">0</span><small>first to ${WIN_SCORE}<br><span data-e="vs"></span></small><span class="r" data-e="sr">0</span></div>
         <div class="plate l" data-e="hpp"><div class="num" data-e="hp">100</div><div><div class="lab">Health</div><div class="bar"><i data-e="hpb" style="background:#d8402f"></i></div></div></div>
         <div class="plate r"><div class="num" data-e="mp">100</div><div><div class="lab">Mana</div><div class="bar"><i data-e="mpb"></i></div></div></div>
         <div class="spells"><div class="spell" data-e="s1"></div><div class="spell" data-e="s2"></div></div>
@@ -36,14 +37,23 @@ export class Hud {
       <div class="stats hide" data-e="stats"></div>
       <div class="menu hide" data-e="menu">
         <header><h1><span class="b">Wizard</span> <span class="r">Duel</span></h1><p>Two wizards. One village. It will not survive.</p></header>
-        <button class="pick b" data-e="pb"><h2>Blue wizard</h2><p>Fast water bolts, and a tidal wave that knocks enemies flying. Puts out fires.</p><strong>Play water</strong></button>
-        <button class="pick r" data-e="pr"><h2>Red wizard</h2><p>Fireballs with splash damage, and a flame stream that sets the village alight.</p><strong>Play fire</strong></button>
+        <div class="pick b" data-e="pb"><h2>Blue wizard</h2><p>Fast water bolts, and a tidal wave that knocks enemies flying. Puts out fires.</p><div class="do"><button>Play water</button><button class="alt" data-e="ib">Invite a friend</button></div></div>
+        <div class="pick r" data-e="pr"><h2>Red wizard</h2><p>Fireballs with splash damage, and a flame stream that sets the village alight.</p><div class="do"><button>Play fire</button><button class="alt" data-e="ir">Invite a friend</button></div></div>
         <div class="keys">${KEYS}</div>
       </div>
-      <div class="pause hide" data-e="pause"><h2>Paused</h2><p>Click to return to the duel</p><div class="keys">${KEYS}</div><button data-e="quit">Choose another wizard</button></div>`;
+      <div class="pause hide" data-e="pause"><h2>Paused</h2><p>Click to return to the duel</p><div class="keys">${KEYS}</div><button data-e="quit">Choose another wizard</button></div>
+      <div class="pause panel hide" data-e="panel" role="dialog"><h2 data-e="pt"></h2><p data-e="pp"></p>
+        <div class="link" data-e="pl"><input readonly aria-label="Invite link" data-e="url"><button data-e="copy">Copy link</button></div>
+        <p class="note" data-e="pn"></p><button class="go" data-e="go"></button><button data-e="no"></button></div>`;
     root.querySelectorAll<HTMLElement>('[data-e]').forEach((e) => (this.el[e.dataset.e!] = e));
     this.el.pb.onclick = () => this.onPick('blue');
     this.el.pr.onclick = () => this.onPick('red');
+    this.el.ib.onclick = (e) => { e.stopPropagation(); this.onInvite('blue'); };
+    this.el.ir.onclick = (e) => { e.stopPropagation(); this.onInvite('red'); };
+    this.el.copy.onclick = () => { // the modern clipboard is not available over plain http
+      (this.el.url as HTMLInputElement).select();
+      this.el.copy.textContent = document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C';
+    };
     this.el.pause.onclick = () => this.onResume();
     this.el.quit.onclick = (e) => { e.stopPropagation(); this.onQuit(); };
   }
@@ -54,6 +64,17 @@ export class Hud {
     this.el.game.classList.toggle('hide', s !== 'game' && s !== 'pause');
     this.el.pause.classList.toggle('hide', s !== 'pause');
   }
+  /** A message over everything, with up to two answers and an invite link. Null closes it. */
+  panel(o: { title: string; text?: string; link?: string; note?: string; go?: string; onGo?: () => void; no?: string; onNo?: () => void } | null) {
+    const E = this.el;
+    E.panel.classList.toggle('hide', !o);
+    if (!o) return;
+    E.pt.textContent = o.title;
+    for (const [k, v] of [['pp', o.text], ['pn', o.note], ['go', o.go], ['no', o.no]] as const) { E[k].textContent = v ?? ''; E[k].classList.toggle('hide', !v); }
+    E.pl.classList.toggle('hide', !o.link); (E.url as HTMLInputElement).value = o.link ?? ''; E.copy.textContent = 'Copy link';
+    E.go.onclick = () => o.onGo?.(); E.no.onclick = () => o.onNo?.();
+  }
+  versus(t: string) { this.el.vs.textContent = t; }
   loading(t: string) { this.el.load.textContent = t; }
   setKind(k: Kind) {
     const [a, b] = k === 'blue' ? (['bolt', 'wave'] as const) : (['fireball', 'flame'] as const);

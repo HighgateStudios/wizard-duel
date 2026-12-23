@@ -17,7 +17,7 @@ services:
       timeout: 5s
       start_period: 90s
 
-  # ./wd share: the built game on a public Cloudflare address. Off by default, and never starts by itself.
+  # ./wd share: the built game and its matches on a public Cloudflare address. Off by default, and never starts by itself.
   web:                     # sees only the finished build, not the source
     image: wizard-duel-dev:1
     profiles: [share]
@@ -27,12 +27,19 @@ services:
     tmpfs: [/tmp]
     working_dir: /srv
     entrypoint: []
-    command: [node, /app/node_modules/vite/bin/vite.js, preview, /srv, --host, 0.0.0.0, --port, "4173", --strictPort]
+    command: [node, /srv/server/main.mjs]
+    environment: { WD_ROOT: /srv/dist, WD_PORT: "4173", WD_LINK_FILE: /srv/server/link.txt }
     volumes:
       - ./dist:/srv/dist:ro
-      - ./node_modules:/app/node_modules:ro
+      - ./dist-server:/srv/server:ro
+    ports:
+      - "0.0.0.0:4173:4173" # on the home network, the same matches without the detour through Cloudflare
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1500m
+    pids_limit: 100
     networks: [share]
-    restart: "no"
+    restart: on-failure:5  # after a crash, but not after a reboot
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:4173/"]
       interval: 2s

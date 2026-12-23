@@ -27,12 +27,23 @@ sudo bash scripts/host-setup.sh
 ./wd unshare    # take it offline
 ```
 
-This uses a Cloudflare quick tunnel: no account, no router settings, nothing to install. The address is random
-and changes every time you run `./wd share`. Anyone with the link can open the game. They reach a container that
-holds only the finished build, never the source or the dev server. Sharing never starts by itself, not even after
-a reboot. Run `./wd share` again to publish newer code. `./wd url` shows the current link.
+This uses a Cloudflare quick tunnel: no account, no router settings, nothing to install. The address is random.
+It stays the same until you run `./wd unshare`, reboot, or the tunnel stops. Anyone with the link can open the
+game. They reach a container that holds only the finished build, never the source or the dev server. Sharing never
+starts by itself, not even after a reboot. Run `./wd share` again to publish newer code (this ends running duels).
+`./wd url` shows the current addresses.
 
-There is no multiplayer yet: everyone who opens the link plays their own game against the bot.
+## Playing against a friend
+
+1. Run `./wd share`.
+2. Open the game, best at the "you, at home" address it prints: that skips the detour through Cloudflare.
+3. Choose **Invite a friend** under the wizard you want, and send them the link it shows.
+
+They open the link and get the other wizard. There is nothing to install. The bot plays that wizard until they
+arrive, fills in if they drop out, and takes over when they leave. A lost connection or a reloaded page gets back
+into the same seat for a minute. Only someone with the invite link can take the seat, and a duel has two seats.
+
+Without `./wd share`, invite links work for people on the same network. `F3` shows the round trip time.
 
 ## Playing
 
@@ -71,6 +82,8 @@ the air.
 | `./wd test wall` | Run only the tests whose name contains "wall" |
 | `./wd run node scripts/audiotest.mjs` | Check every synthesized sound, and write `shots/audio/duel.wav` to listen to |
 | `./wd e2e [url]` | Play the real page with clicks and keys, as both wizards |
+| `./wd duo [url]` | Two real pages play each other through an invite link |
+| `./wd net` | Two-player tests over simulated good, normal, and awful connections |
 | `./wd checkasset house_a` | Check an asset against the budgets and physics rules |
 | `./wd run bash scripts/gallery.sh` | Take the 36 pictures used to review the whole game, into `shots/gallery/` |
 | `./wd run node scripts/perf.mjs` | Time a frame without drawing, and count draw calls and triangles |
@@ -122,11 +135,24 @@ been tested yet. It only affects screenshots: players always render on their own
 | `src/sim/` | The whole game as plain data and rules: movement, spells, destruction, fire, bot. No rendering |
 | `src/render/`, `src/audio/`, `src/ui/` | Draw, play, and label what the simulation reports |
 | `src/world/` | Asset loading and the village layout |
+| `src/net/` | The message format, and the browser's side of a match |
+| `server/` | The match server (Node). Runs the same `src/sim/` as the browser |
 
-**Adding a networked opponent.** `Game.step(cmds)` takes one `InputCmd` per wizard for each 1/120 s
-tick and never asks where it came from. Today `src/main.ts` fills one from the keyboard and one from
-`Bot.update()`. A Phoenix channel can replace the bot's command, or overwrite that wizard's
-`WizardState` (plain numbers and booleans) with what the server says. `Game.drain()` returns the
-events (casts, hits, breaks, fires) that rendering and sound react to.
+**How two players share a match.** `Game.step(cmds)` takes inputs for each wizard, 120 times a second, and never
+asks where they came from. Alone, the browser fills one from the keyboard and one from `Bot.update()`. In a shared
+match the server runs the game and decides every hit, fire, and broken wall:
+
+- Browsers send only their inputs, numbered. The server runs each one exactly once, in order.
+- 40 times a second the server sends both wizards, the spells in flight, and what changed in the village
+  (about 12 KB a second). Someone who arrives late gets everything that is not as it was built.
+- Your own wizard moves at once: the browser runs the same movement code ahead, and when news arrives it goes back
+  to the server's state and repeats the inputs the server has not seen yet. Without hits this never needs a
+  correction, strafe jumps included. Being knocked back does, and the view slides there.
+- The opponent is drawn a few hundredths of a second in the past, so they move smoothly.
+- Loose debris is thrown by the server but falls in each browser on its own, so single planks may come to rest
+  in different places. Walls, holes, fire, and damage are always the same.
+
+The dev server runs matches too (`server/dev.ts`). A lobby or matchmaking service, in Phoenix for example, could sit
+in front of this server: it only needs to create matches and hand out their codes.
 
 The art rules, budgets, and naming are in [CLAUDE.md](CLAUDE.md).

@@ -174,10 +174,10 @@ export class StructureWorld {
     this.emit({ t: 'break', p: { ...e.center }, at: { ...p }, mat: e.def.mat, size: len(sub(e.hull.max, e.hull.min)), fire: e.burning });
     const loose: Cell[] = [], keep: Cell[] = [];
     for (const c of e.cells) {
-      c.hull ??= placeHull((e.def.cells[c.idx].shape ??= hullShape(e.def.cells[c.idx].hull)), e.st.yaw, e.st.at);
+      this.shape(e, c);
       c.alive = true;
       c.hp = matOf(e.def.mat).hp * e.def.hp * 0.32;
-      (dist(c.center, p) < radius + 0.15 || brushDistance(c.hull.planes, p) < radius * 0.45 ? loose : keep).push(c);
+      (dist(c.center, p) < radius + 0.15 || brushDistance(c.hull!.planes, p) < radius * 0.45 ? loose : keep).push(c);
     }
     if (!loose.length && e.cells.length) { // always lose at least the closest piece
       keep.sort((a, b) => dist(a.center, p) - dist(b.center, p));
@@ -189,6 +189,32 @@ export class StructureWorld {
     this.linkCells(e);
     e.st.check = Math.max(e.st.check, 0.02);
     if (!e.cells.length) e.state = 2;
+  }
+
+  /** Collision shape of one pre-cut piece, made the first time it is needed. */
+  private shape(e: Element, c: Cell): Placed { return (c.hull ??= placeHull((e.def.cells[c.idx].shape ??= hullShape(e.def.cells[c.idx].hull)), e.st.yaw, e.st.at)); }
+
+  // ------------------------------------------------------------ mirroring a server
+
+  /** Client side: make an element what the server says it is. `alive` has one bit per standing piece. */
+  assume(e: Element, state: 0 | 1 | 2, burning: boolean, char: number, heat: number, wet: number, alive: number) {
+    if (state === 0) { if (e.state !== 0) this.reset(e); } else {
+      this.unsolid(e);
+      e.state = state;
+      for (const c of e.cells) {
+        const up = state === 1 && ((alive >> c.idx) & 1) === 1;
+        if (up && !c.brush) { c.brush = this.world.add(this.shape(e, c), e); this.debris.addStatic(c, c.hull!.points); } else if (!up) this.unsolid(c);
+        c.alive = up;
+      }
+    }
+    e.char = char; e.heat = heat; e.wet = wet; e.burning = burning;
+    if (burning) { this.burning.add(e); e.fuel = e.fuel0 * (1 - char / 1.25); } else this.burning.delete(e);
+    this.touch(e);
+  }
+  /** Client side: throw the piece the server threw. */
+  throwPiece(e: Element, cell: number, vel: V3) {
+    const c = e.cells[cell], density = matOf(e.def.mat).density;
+    if (c) this.debris.spawn(e, cell, c.center, this.shape(e, c), vel, density); else this.debris.spawn(e, -1, e.center, e.hull, vel, density);
   }
 
   private linkCells(e: Element) {
@@ -347,7 +373,7 @@ export class StructureWorld {
     if (e.state === 0) {
       this.unsolid(e);
       e.state = 1;
-      for (const c of e.cells) { c.hull ??= placeHull((e.def.cells[c.idx].shape ??= hullShape(e.def.cells[c.idx].hull)), e.st.yaw, e.st.at); c.alive = true; }
+      for (const c of e.cells) { this.shape(e, c); c.alive = true; }
     }
     for (const o of e.near) if (o.state !== 2 && near(o.hull, e.hull, 0.1)) this.heat(o, 0.45);
     this.emit({ t: 'burnout', p: { ...e.center }, mat: e.def.mat, size: len(sub(e.hull.max, e.hull.min)) });

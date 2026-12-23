@@ -1,4 +1,5 @@
 // The opponent. Produces the same InputCmd a player would, and sees only what line of sight allows.
+import type { GameEvent } from './events';
 import type { Game, WizardState } from './game';
 import { SPELLS } from './game';
 import { clamp, dist, lerp, mad, Rng, sub, v3, wrapAngle, type V3 } from './math';
@@ -20,10 +21,15 @@ export class Bot {
   private stuck = 0; private lastPos = v3();
   private yawV = 0; private pitchV = 0;
 
-  constructor(private game: Game, private id: number, seed = 77) {
+  constructor(private game: Game, private id: number, seed = 77, nav?: NavGrid) {
     this.rng = new Rng(seed);
-    this.nav = new NavGrid(game.brushes, game.level.half);
+    this.nav = nav ?? new NavGrid(game.brushes, game.level.half);
     this.cmd.yaw = game.wizards[id].yaw;
+  }
+
+  /** Show the bot what happened, so it plans around new holes and rubble. */
+  observe(e: GameEvent) {
+    this.nav.observe(e);
   }
 
   update(dt: number): InputCmd {

@@ -46,17 +46,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #10131c; col
 .menu h1 { margin: 0; font-size: clamp(48px, 9.4vh, 104px); line-height: .95; letter-spacing: -.01em; color: var(--bone); text-shadow: 0 5px 0 var(--ink), 0 0 34px #000a; }
 .menu h1 .b { color: #7fd0ff; } .menu h1 .r { color: #ff8a45; }
 .menu header p { margin: 10px 0 0; font-size: 21px; text-shadow: 0 1px 3px #000; }
-.pick { all: unset; position: relative; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 5vw 22px; text-shadow: 0 2px 4px #000; transition: background .18s; }
+.pick { position: relative; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 5vw 22px; text-shadow: 0 2px 4px #000; transition: background .18s; }
 .pick.r { text-align: right; align-items: flex-end; }
-.pick.b:hover, .pick.b:focus-visible { background: linear-gradient(90deg, #1d4fc08c, #1d4fc000 85%); } .pick.r:hover, .pick.r:focus-visible { background: linear-gradient(270deg, #a8231a8c, #a8231a00 85%); }
+.pick.b:hover, .pick.b:focus-within { background: linear-gradient(90deg, #1d4fc08c, #1d4fc000 85%); } .pick.r:hover, .pick.r:focus-within { background: linear-gradient(270deg, #a8231a8c, #a8231a00 85%); }
 .pick h2 { margin: 0 0 6px; font-size: 36px; } .pick.b h2 { color: #8fd6ff; } .pick.r h2 { color: #ff9a5a; }
-.pick p { margin: 0; max-width: 330px; font-size: 17px; line-height: 1.38; } .pick strong { align-self: flex-start; display: inline-block; margin-top: 12px; padding: 8px 20px; border: 3px solid var(--ink); border-radius: 7px; font-size: 19px; text-shadow: 0 1px 1px #0007; box-shadow: 0 0 0 1.5px #f6e9c877; }
-.pick.b strong { background: var(--blue-d); } .pick.r strong { background: var(--red-d); align-self: flex-end; }
+.pick p { margin: 0; max-width: 330px; font-size: 17px; line-height: 1.38; }
+.do { display: flex; gap: 12px; margin-top: 14px; } .pick.r .do { flex-direction: row-reverse; }
+.do button, .panel button.go, .panel .link button { all: unset; cursor: pointer; padding: 8px 20px; border: 3px solid var(--ink); border-radius: 7px; font-size: 19px; font-weight: 700; text-decoration: none; text-shadow: 0 1px 1px #0007; box-shadow: 0 0 0 1.5px #f6e9c877; background: #17121dc8; }
+.do button:hover, .panel button.go:hover, .panel .link button:hover { filter: brightness(1.2); } .do button:focus-visible, .panel button:focus-visible { box-shadow: 0 0 0 3px var(--gold); }
+.pick.b button:not(.alt) { background: var(--blue-d); } .pick.r button:not(.alt) { background: var(--red-d); }
 .keys { grid-column: 1 / 3; position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; padding: 12px 20px 20px; font-size: 15px; text-shadow: 0 1px 2px #000; }
 kbd { font: 700 13px var(--serif); padding: 2px 8px; margin-right: 5px; border-radius: 4px; background: var(--bone); color: var(--ink); text-shadow: none; box-shadow: 0 2px 0 #8d7a50; }
 .pause { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; background: #0b0e1a9c; }
 .pause h2 { margin: 0; font-size: 44px; } .pause p { margin: 0; font-size: 18px; } .pause .keys { grid-column: auto; max-width: 720px; }
 .pause button { all: unset; cursor: pointer; margin-top: 8px; padding: 6px 16px; font-size: 16px; text-decoration: underline; }
+.panel { cursor: default; background: #0b0e1ac4; padding: 24px; } .panel p { max-width: 560px; line-height: 1.45; } .panel p.note { font-size: 15px; opacity: .85; }
+.panel button.go { background: var(--blue-d); margin-top: 12px; }
+.link { display: flex; gap: 12px; align-items: center; margin: 10px 0 2px; } .panel .link button { font-size: 16px; white-space: nowrap; }
+.link input { width: min(520px, 60vw); padding: 10px 12px; border: 3px solid var(--ink); border-radius: 7px; background: var(--bone); color: var(--ink); font: 16px ui-monospace, monospace; user-select: text; }
+.score small { text-align: center; line-height: 1.3; }
 .load { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #10131c; font-size: 24px; pointer-events: auto; }
 @media (max-width: 760px), (max-height: 560px) { .pick p { font-size: 14px; } .pick h2 { font-size: 26px; } .keys { font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { .low .num { animation: none; } }

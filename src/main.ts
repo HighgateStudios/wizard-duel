@@ -10,6 +10,7 @@ import { Pipeline } from './render/post';
 import { StructureView } from './render/structureView';
 import { ViewModel } from './render/viewmodel';
 import { WizardRig } from './render/wizardRig';
+import { NetGame, type Trouble } from './net/client';
 import { Bot } from './sim/bot';
 import { DebrisWorld } from './sim/debris';
 import { Game, TICK, type Kind } from './sim/game';
@@ -55,17 +56,108 @@ const prev = game.wizards.map((w) => new THREE.Vector3(w.pos.x, w.pos.y, w.pos.z
 const cur = prev.map((p) => p.clone());
 let acc = 0, eyeLift = 0, dip = 0, roll = 0, fov = 70, hurtFx = 0;
 
-function start(kind: Kind) {
-  me = kind === 'blue' ? 0 : 1;
+/** A fresh village, seen as wizard `who`. */
+function begin(who: number) {
+  me = who;
   game.restart();
   game.drain();
   fx.event({ t: 'reset' }, camera.position);
-  bot = new Bot(game, 1 - me);
   cmd.yaw = game.wizards[me].yaw; cmd.pitch = 0;
-  hud.setKind(kind);
+  hud.setKind(game.wizards[me].kind);
   game.wizards.forEach((w, i) => { cur[i].set(w.pos.x, w.pos.y, w.pos.z); prev[i].copy(cur[i]); });
-  mode = 'play'; free = false;
+  free = false;
+}
+function start(kind: Kind) {
+  begin(kind === 'blue' ? 0 : 1);
+  bot = new Bot(game, 1 - me);
+  hud.versus('');
+  mode = 'play';
   hud.screen('game');
+}
+function toMenu() {
+  mode = 'menu'; online = false;
+  keys.clear(); cmd.fire1 = cmd.fire2 = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  begin(me);
+  hud.screen('menu');
+}
+
+// ---------------------------------------------------------------- playing over the network
+const net = new NetGame(game, `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/match`);
+let online = false, armed = false, guest = false; // armed: we are sending inputs. guest: came in through a link
+const slide = new THREE.Vector3(); // corrections from the server, faded out so the view does not jerk
+const WIZARD = { blue: 'blue water wizard', red: 'red fire wizard' };
+const store = (v: object | null) => { try { if (v) sessionStorage.setItem('wd-seat', JSON.stringify(v)); else sessionStorage.removeItem('wd-seat'); } catch { /* private window */ } };
+const stored = (): { code: string; token: string } | null => { try { return JSON.parse(sessionStorage.getItem('wd-seat') ?? 'null'); } catch { return null; } };
+const setHash = (code: string) => history.replaceState(null, '', location.pathname + location.search.replace(/[?&]host=\w+/, '') + (code ? '#' + code : ''));
+const versus = () => hud.versus({ bot: 'against the bot', friend: 'against your friend', away: 'friend is reconnecting' }[net.foe]);
+
+/** What to show while the mouse is free: the invite, or just a way back in. */
+function lobby(first = false) {
+  mode = 'pause'; keys.clear(); cmd.fire1 = cmd.fire2 = false;
+  hud.screen('game');
+  const other = WIZARD[game.wizards[1 - me].kind], local = /^(localhost|127\.)/.test(location.hostname), lan = !net.link && location.protocol === 'http:';
+  const alone = net.foe === 'bot';
+  hud.panel({
+    title: alone ? 'Invite a friend' : net.foe === 'friend' ? 'Your friend is here' : 'Your friend dropped out',
+    text: alone ? `Send them this link. They play the ${other}, and a new match starts when they arrive. Until then you fight the bot.` : net.foe === 'friend' ? 'The duel goes on while you are here, so they can still hit you.' : 'Their seat is kept for a minute. The bot plays for them until they are back.',
+    link: alone ? `${net.link ?? location.origin}/#${net.code}` : undefined,
+    note: alone && lan ? (local ? 'This link only works on this computer. ' : 'This link only works in your home network. ') + 'For one that works anywhere, run ./wd share first.' : undefined,
+    go: first && alone ? 'Start playing' : 'Back to the duel', onGo: () => { hud.panel(null); armed = true; mode = 'play'; lock(); },
+    no: 'Leave the duel', onNo: quit,
+  });
+}
+function quit() { net.leave(); store(null); setHash(''); hud.panel(null); toMenu(); }
+
+net.onJoined = (back) => {
+  store({ code: net.code, token: net.token }); setHash(net.code);
+  slide.set(0, 0, 0);
+  if (!back) begin(net.me);
+  online = true;
+  versus();
+  if (back) { hud.toast('Connected again'); if (mode === 'play') hud.panel(null); else lobby(!armed); return; }
+  if (guest && document.pointerLockElement) { armed = true; mode = 'play'; hud.panel(null); hud.screen('game'); } else { armed = false; lobby(true); }
+};
+net.onFoe = (foe, before) => {
+  versus();
+  hud.toast(foe === 'friend' ? (before === 'away' ? 'Your friend is back' : 'Your friend joined. New match!') : foe === 'away' ? 'Your friend lost the connection' : before === 'away' ? 'Your friend is gone. The bot takes over' : 'Your friend left. The bot takes over', 4);
+  if (mode === 'pause') lobby(!armed);
+};
+net.onLost = () => { hud.versus('no connection'); hud.panel({ title: 'Connection lost', text: 'Trying to get you back into the duel.', no: 'Give up', onNo: quit }); };
+net.onEnd = (why: Trouble) => {
+  const text = {
+    full: 'That duel already has two players.', gone: 'That duel is over. Start a new one and send your friend the new link.', busy: 'Too many duels are running right now. Try again in a few minutes.',
+    idle: 'You were away for ten minutes, so your place was given up.', old: 'The game has been updated since you opened this page.', replaced: 'You opened this duel in another tab or window.', offline: 'The match server does not answer.',
+  }[why];
+  if (why !== 'replaced') store(null);
+  if (why !== 'old') setHash('');
+  toMenu();
+  hud.panel({ title: why === 'old' ? 'Please reload' : why === 'offline' ? 'No connection' : 'This duel has ended', text, go: why === 'old' ? 'Reload the page' : 'Back to the menu', onGo: () => { if (why === 'old') location.reload(); else hud.panel(null); } });
+};
+net.onFix = (d, jump) => {
+  if (jump) { slide.set(0, 0, 0); const p = game.wizards[me].pos; cur[me].set(p.x, p.y, p.z); prev[me].copy(cur[me]); return; }
+  for (const v of [cur[me], prev[me]]) v.add(tmp.set(d.x, d.y, d.z));
+  slide.sub(tmp);
+};
+let hosting: Kind = 'blue';
+function host(k: Kind, here = false) { hosting = k; guest = false; hud.panel({ title: 'Setting up the duel…', no: 'Cancel', onNo: () => { net.leave(); hud.panel(null); } }); net.create(k, here); }
+net.onMoved = async (port) => { // a friend can only reach the shared server, so the duel has to be there
+  const there = `${location.protocol}//${location.hostname}:${port}/`;
+  if (await fetch(there, { mode: 'no-cors', signal: AbortSignal.timeout(2500) }).then(() => true, () => false)) location.href = `${there}?host=${hosting}`; else host(hosting, true);
+};
+
+/** Opened through an invite link, or reloaded in the middle of a duel. */
+async function arrive() {
+  const code = location.hash.slice(1);
+  if (!/^[a-z0-9]{6,20}$/.test(code) || code === net.code && online) return;
+  if (online) { net.leave(); toMenu(); }
+  const mine = stored(), join = (token = '') => { guest = true; lock(); hud.panel({ title: 'Joining…' }); net.join(code, token); };
+  hud.screen('menu');
+  hud.panel({ title: 'Looking for the duel…' });
+  if (mine?.code === code) { hud.panel({ title: 'Welcome back', text: 'Your duel is still on.', go: 'Return to the duel', onGo: () => join(mine.token), no: 'Leave it', onNo: () => { store(null); setHash(''); hud.panel(null); } }); return; }
+  const info = await net.peek(code);
+  if (!info) net.onEnd('offline'); else if (info.state !== 'open') net.onEnd(info.state);
+  else hud.panel({ title: 'You are invited to a duel', text: `You play the ${WIZARD[info.kind!]}. Move with W A S D, aim with the mouse, and cast with both mouse buttons.`, go: 'Join the duel', onGo: () => join(), no: 'Not now', onNo: () => { setHash(''); hud.panel(null); } });
 }
 
 // ---------------------------------------------------------------- input
@@ -74,8 +166,10 @@ let sens = Number(localStorage.getItem('wd-sens')) || 1;
 const lock = () => { sfx.unlock(); if (!SHOT) { try { const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(() => hud.toast('Click again to capture the mouse')); } catch { /* the browser asked for another click */ } } };
 hud.onPick = (k) => { start(k); lock(); };
 hud.onResume = () => { mode = 'play'; hud.screen('game'); lock(); };
-hud.onQuit = () => { mode = 'menu'; game.restart(); game.drain(); fx.event({ t: 'reset' }, camera.position); hud.screen('menu'); };
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play' && !SHOT) { mode = 'pause'; keys.clear(); cmd.fire1 = cmd.fire2 = false; hud.screen('pause'); } });
+hud.onQuit = toMenu;
+hud.onInvite = (k) => { sfx.unlock(); host(k); };
+addEventListener('hashchange', () => void arrive());
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play' && !SHOT) { if (online) { lobby(); return; } mode = 'pause'; keys.clear(); cmd.fire1 = cmd.fire2 = false; hud.screen('pause'); } });
 addEventListener('mousemove', (e) => {
   if (mode !== 'play' || (!document.pointerLockElement && !SHOT)) return;
   if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; // some browsers report a jump when the lock starts
@@ -105,41 +199,52 @@ function readInput() {
 
 // ---------------------------------------------------------------- simulation step
 let simMs = 0;
-function advance(dt: number) {
-  const t0 = performance.now();
-  if (mode === 'play') {
-    acc = Math.min(acc + dt, 0.1);
-    readInput();
+function advance(dt: number, real = dt) {
+  const t0 = performance.now(), running = mode === 'play' || online;
+  if (running) {
+    acc = online ? Math.min(acc + real, 0.25) : Math.min(acc + dt, 0.1); // a shared match does not wait for a slow computer
+    if (mode === 'play') readInput(); else { cmd.fwd = cmd.side = 0; cmd.jump = cmd.sprint = false; }
     while (acc >= TICK) {
       acc -= TICK;
       game.wizards.forEach((w, i) => { prev[i].set(w.pos.x, w.pos.y, w.pos.z); });
-      const cmds: InputCmd[] = [];
-      cmds[me] = cmd;
-      cmds[1 - me] = botOn ? bot.update(TICK) : emptyCmd();
-      if (!botOn) cmds[1 - me].yaw = game.wizards[1 - me].yaw;
       const y0 = game.wizards[me].pos.y, grounded = game.wizards[me].onGround;
-      game.step(cmds);
+      if (online) { if (armed) net.tick(cmd); } else {
+        const cmds: InputCmd[] = [];
+        cmds[me] = cmd;
+        cmds[1 - me] = botOn ? bot.update(TICK) : emptyCmd();
+        if (!botOn) cmds[1 - me].yaw = game.wizards[1 - me].yaw;
+        game.step(cmds);
+      }
       const w = game.wizards[me], dy = w.pos.y - y0;
       if (grounded && w.onGround && Math.abs(dy) > 0.08 && Math.abs(dy) < 0.6) eyeLift -= dy; // smooth out stairs
       game.wizards.forEach((k, i) => { cur[i].set(k.pos.x, k.pos.y, k.pos.z); if (cur[i].distanceTo(prev[i]) > 3) prev[i].copy(cur[i]); });
     }
-    for (const e of game.drain()) {
+    if (online) {
+      net.update(real);
+      const p = game.wizards[1 - me].pos; // already smooth, so nothing to blend
+      cur[1 - me].set(p.x, p.y, p.z); prev[1 - me].copy(cur[1 - me]);
+    }
+    let events = game.drain();
+    if (real > 1) events = events.filter((e) => e.t === 'reset' || e.t === 'match' || e.t === 'respawn'); // back from another tab: do not replay it all at once
+    for (const e of events) {
       fx.event(e, camera.position); hud.event(e, me, game); sfx.event(e, me, game);
       if (e.t === 'hurt') { if (e.who === me) hurtFx = Math.min(1, hurtFx + 0.12 + e.amount * 0.02); rigs[game.wizards[e.who].kind].hit(e.kind === 'burn' ? 0 : e.kind === 'flame' ? 0.2 : 1); }
       if (e.t === 'land' && e.who === me) { dip = Math.min(0.16, e.speed * 0.016); vms[game.wizards[me].kind].landed(e.speed); }
-      if (e.t === 'respawn' && e.who === me) { cmd.yaw = game.wizards[me].yaw; cmd.pitch = 0; }
-      if (e.t === 'break' || e.t === 'collapse' || e.t === 'burnout') bot.nav.invalidate({ x: e.p.x - e.size / 2, y: 0, z: e.p.z - e.size / 2 }, { x: e.p.x + e.size / 2, y: 0, z: e.p.z + e.size / 2 });
+      if (e.t === 'respawn' && e.who === me) { cmd.yaw = e.yaw; cmd.pitch = 0; }
+      if (online) continue;
+      bot.observe(e);
       if (e.t === 'reset') bot = new Bot(game, 1 - me);
     }
   }
-  const alpha = mode === 'play' ? acc / TICK : 1;
+  slide.multiplyScalar(Math.exp(-dt * 11));
+  const alpha = running ? acc / TICK : 1;
   view.sync();
   view.update(alpha);
   fx.update(dt, alpha, camera);
   ground.update(dt);
   simMs = simMs * 0.9 + (performance.now() - t0) * 0.1;
   pose(dt, alpha);
-  if (mode === 'play') hud.update(dt, game.wizards[me], game); else hud.tick(dt);
+  if (running) hud.update(dt, game.wizards[me], game); else hud.tick(dt);
   sfx.update(dt, { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: cmd.yaw }, game);
 }
 
@@ -164,7 +269,7 @@ function pose(dt: number, alpha: number) {
       const d = rigs[k.kind].deadTime;
       if (d > 1.2 && d < 2.3) { const blue = k.kind === 'blue'; if (Math.random() < dt * 60) particles.spawn(blue ? 'drop' : 'ember', p.x + (Math.random() - 0.5) * 1.2, p.y + 0.3, p.z + (Math.random() - 0.5) * 1.2, 0, 2 + Math.random() * 2, 0, { size: 1.2 }); if (Math.random() < dt * 12) particles.spawn(blue ? 'mist' : 'smoke', p.x, p.y + 0.3, p.z, 0, 1, 0, { size: 0.8 }); }
     });
-    const eye = tmp.copy(prev[me]).lerp(cur[me], alpha);
+    const eye = tmp.copy(prev[me]).lerp(cur[me], alpha).add(slide);
     eyeLift *= Math.exp(-dt * 14); dip *= Math.exp(-dt * 7);
     hurtFx = Math.max(0, hurtFx - dt * 1.6);
     if (!free) {
@@ -220,13 +325,14 @@ pose(0.016, 1);
 frame();
 scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && !(o as THREE.BatchedMesh).isBatchedMesh && o !== particles.mesh && o !== env.sky) o.frustumCulled = true; });
 
+let drawGap = 0, drawnAt = 0; // tests without a graphics card draw less often
 let last = performance.now(), avg = 16, slow = 0, fast = 0, fpsN = 0, fpsT = 0, fps = 0;
 function loop(now: number) {
   requestAnimationFrame(loop);
-  const real = Math.min(250, now - last), dt = Math.min(0.05, real / 1000);
+  const gap = now - last, real = Math.min(250, gap), dt = Math.min(0.05, real / 1000);
   last = now;
-  if (mode !== 'pause') advance(dt);
-  frame();
+  if (mode !== 'pause' || online) advance(dt, gap / 1000);
+  if (now - drawnAt >= drawGap) { drawnAt = now; frame(); }
   // Hold the frame rate by trading resolution
   avg = avg * 0.95 + real * 0.05;
   if (!pipe.pixel && document.hasFocus()) {
@@ -236,19 +342,22 @@ function loop(now: number) {
   }
   fpsN++; fpsT += real;
   if (fpsT > 500) { fps = (fpsN * 1000) / fpsT; fpsN = fpsT = 0; }
-  if (stats) hud.stats(`${fps.toFixed(0)} fps   sim+fx ${simMs.toFixed(1)} ms\nresolution ${pipe.internal.join(' x ')}\ndraw calls ${info.calls}   triangles ${(info.tris / 1000).toFixed(0)}k\nparticles ${particles.count}   debris ${game.debris.list.length}   burning ${game.structures.burning.size}\nbot ${bot.mode}`);
+  if (stats) hud.stats(`${fps.toFixed(0)} fps   sim+fx ${simMs.toFixed(1)} ms\nresolution ${pipe.internal.join(' x ')}\ndraw calls ${info.calls}   triangles ${(info.tris / 1000).toFixed(0)}k\nparticles ${particles.count}   debris ${game.debris.list.length}   burning ${game.structures.burning.size}\n${online ? `round trip ${net.stats.rtt.toFixed(0)} ms   opponent ${net.stats.delay.toFixed(0)} ms behind   last correction ${(net.stats.fix * 100).toFixed(0)} cm` : `bot ${bot.mode}`}`);
 }
 
 const kind = q.get('wizard');
+const asHost = q.get('host');
 if (kind === 'blue' || kind === 'red') start(kind); else hud.screen('menu');
+if (location.hash.length > 1) void arrive(); else if (asHost === 'blue' || asHost === 'red') host(asHost);
 if (q.get('pixel') === '1') pipe.pixel = true;
 if (q.get('hud') === '0') document.getElementById('ui')!.style.display = 'none';
 const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
 /** Hooks for scripts/shot.mjs and the tests. */
 (window as any).__wd = {
   ready: true, gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '?', THREE,
-  game, lib, scene, camera, pipe, fx, particles, view, env, ground, hud, rigs, vms, LEVEL, start, frame, advance, Bot, get bot() { return bot; }, get info() { return info; }, get simMs() { return simMs; },
+  game, net, lib, scene, camera, pipe, fx, particles, view, env, ground, hud, rigs, vms, LEVEL, start, frame, advance, Bot, get bot() { return bot; }, get info() { return info; }, get simMs() { return simMs; },
   bots(on: boolean) { botOn = on; },
+  drawEvery(ms: number) { drawGap = ms; },
   input(c: Partial<InputCmd> | null) { scripted = c; if (!c) { cmd.fire1 = cmd.fire2 = false; } else if (c.yaw !== undefined) cmd.yaw = c.yaw; },
   step(s: number) { const n = Math.max(1, Math.round(s * 60)); for (let i = 0; i < n; i++) advance(1 / 60); },
   setCam(x: number, y: number, z: number, yaw = 0, pitch = 0, f = 70) { free = true; camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.fov = f; if (SHOT) { pose(0, 1); frame(); } },

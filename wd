@@ -10,25 +10,36 @@ if docker info --format '{{range $k, $v := .Runtimes}}{{$k}} {{end}}' 2>/dev/nul
 fi
 dc() { docker compose "${FILES[@]}" "$@"; }
 run() { if [ -t 0 ] && [ -t 1 ]; then dc exec dev "$@"; else dc exec -T dev "$@"; fi; }
+lan_ip() { local ip; ip=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'); echo "${ip:-<this-machine-ip>}"; }
 url() {
-  local ip; ip=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
   echo "Wizard Duel (this machine): http://localhost:5173/"
-  echo "Wizard Duel (LAN):          http://${ip:-<this-machine-ip>}:5173/"
+  echo "Wizard Duel (LAN):          http://$(lan_ip):5173/"
 }
 public_url() { dc --profile share logs --no-log-prefix tunnel 2>/dev/null | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1; }
+tunnel_up() { [ -n "$(dc --profile share ps -q --status running tunnel 2>/dev/null)" ]; }
+# A new address takes a few seconds to exist. Ask Cloudflare's DNS directly, so the router never caches "not found".
+answers() { local i; for i in $(seq "$2"); do run curl -fs -m 5 --doh-url https://1.1.1.1/dns-query -o /dev/null "$1/" && return 0; sleep 1.5; done; return 1; }
 share() {
-  mkdir -p dist
+  mkdir -p dist dist-server
   run npm run --silent build -- --logLevel warn
   rm -rf dist/smoke
-  dc --profile share up -d --wait web
-  dc --profile share up -d --force-recreate --no-deps tunnel
-  local u; for _ in $(seq 60); do u=$(public_url || true); [ -n "$u" ] && break; sleep 0.5; done
-  [ -n "$u" ] || { echo "The tunnel did not start:"; dc --profile share logs --tail=15 tunnel; exit 1; }
-  # A new address takes a few seconds to exist. Ask Cloudflare's DNS directly, so the router never caches "not found".
-  local ok=; for _ in $(seq 40); do run curl -fs -m 5 --doh-url https://1.1.1.1/dns-query -o /dev/null "$u/" && { ok=1; break; }; sleep 1.5; done
-  [ -n "$ok" ] || { echo "$u was created but does not answer yet. Try it in a minute, or see: docker logs wizard-duel-tunnel-1"; exit 1; }
-  echo "Wizard Duel (anyone with this link): $u"
+  dc --profile share up -d --force-recreate --wait web
+  local u=; tunnel_up && u=$(public_url || true)
+  if [ -z "$u" ] || ! answers "$u" 6; then # keep a working address, so links already sent stay right
+    dc --profile share up -d --force-recreate --no-deps tunnel
+    u=; for _ in $(seq 60); do u=$(public_url || true); [ -n "$u" ] && break; sleep 0.5; done
+    [ -n "$u" ] || { echo "The tunnel did not start:"; dc --profile share logs --tail=15 tunnel; exit 1; }
+    answers "$u" 40 || { echo "$u was created but does not answer yet. Try it in a minute, or see: docker logs wizard-duel-tunnel-1"; exit 1; }
+  fi
+  echo "$u" > dist-server/link.txt # the game puts this address into invite links
+  shared_urls
+  echo "To play a friend: open either address, choose \"Invite a friend\", and send them the link it shows."
   echo "Stop sharing with: ./wd unshare"
+}
+shared_urls() {
+  tunnel_up || return 0
+  echo "Shared game (you, at home): http://$(lan_ip):4173/"
+  echo "Shared game (anyone):       $(public_url)"
 }
 
 cmd=${1:-help}; shift || true
@@ -38,13 +49,15 @@ case "$cmd" in
   down)   dc down "$@" ;;
   logs)   dc logs -f --tail=100 dev ;;
   share)  share ;;
-  unshare) dc --profile share rm -sf tunnel web ;;
-  url)    url; u=$(public_url || true); if [ -n "$u" ]; then echo "Wizard Duel (public):       $u"; fi ;;
+  unshare) rm -f dist-server/link.txt; dc --profile share rm -sf tunnel web ;;
+  url)    url; shared_urls ;;
   sh)     dc exec dev bash ;;
   run)    run "$@" ;;
   assets) run npm run --silent assets -- "$@" ;;
   shot)   run node scripts/shot.mjs "$@" ;;
   e2e)    run node scripts/e2e.mjs "$@" ;;
+  duo)    run node scripts/duotest.mjs "$@" ;;
+  net)    run node scripts/nettest.mjs "$@" ;;
   smoke)  run bash scripts/smoke/run.sh ;;
   test)   run npm test --silent -- "$@" ;;
   check)  run npm run --silent check ;;
@@ -56,13 +69,15 @@ usage: ./wd <command>
   down             stop it
   logs             follow the dev server log
   url              print the URLs
-  share            put the finished game on a public Cloudflare address (new address each time)
+  share            put the finished game and its matches on a public Cloudflare address
   unshare          take it offline
   assets [name..]  rebuild all textures and models, or only the named ones
   shot ...         take screenshots (./wd shot --help)
   smoke            run the environment smoke tests
   check            type-check the code
   e2e [url]        play the real page with clicks and keys
+  duo [url]        two real pages play each other through an invite link
+  net              two-player tests over simulated good and bad connections
   checkasset <name..>  check assets against the budgets and physics rules in CLAUDE.md
   test             run the simulation tests in headless Chromium
   sh               open a shell in the container
