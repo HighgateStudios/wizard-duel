@@ -29,7 +29,7 @@ async function duel(label, kind) {
   {
     await page.evaluate((k) => { window.__kind = k; }, kind);
     await page.getByText(label).click();
-    await page.waitForTimeout(700);
+    await page.waitForFunction(() => document.pointerLockElement && window.__wd.game.time > 0, null, { timeout: 15000 }).catch(() => {});
     const a = await st();
     check(`${label}: game starts and the mouse is captured`, a.locked && a.t > 0);
     await page.keyboard.down('KeyW'); await page.keyboard.down('ShiftLeft'); await play(1);

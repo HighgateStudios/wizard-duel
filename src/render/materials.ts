@@ -5,12 +5,15 @@
 //   y heat  0..1  glowing embers
 //   z wet   0..1  dark and shiny
 //   w flash 0..1  white hit flash
-// Batched meshes store it per instance (in the batching color texture). Plain meshes use a uniform.
+// Plain meshes use a uniform. Loose pieces store it per instance, in the batching color texture. Standing structures
+// are drawn whole: their instance color holds (first element index + 1) in w, and each vertex looks its own element up.
 import * as THREE from 'three';
 
 export const shared = {
   uTime: { value: 0 },
   uNoise: { value: null as THREE.Texture | null },
+  /** State of every structure element, one texel each. Alpha is 1 while the element stands. */
+  uElems: { value: null as THREE.DataTexture | null },
 };
 
 export const SUN_DIR = new THREE.Vector3(-0.52, 0.62, 0.58).normalize();
@@ -47,10 +50,46 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = wdFog(gl_FragColor.rgb, vFogRay, cameraPosition);
 #endif`;
 
+/** Shared by the visible and the shadow shader: finds the state of this vertex, and whether its element is gone. */
+const ELEM_PARS = `
+#ifdef USE_BATCHING_COLOR
+attribute float aElem;
+uniform highp sampler2D uElems;
+vec4 wdElem(vec4 own, out float id) {
+  id = -1.0;
+  if (own.w < 0.5) return vec4(own.xyz, 1.0);
+  id = own.w - 1.0 + aElem;
+  int i = int(id + 0.5), w = textureSize(uElems, 0).x;
+  return texelFetch(uElems, ivec2(i % w, i / w), 0);
+}
+#endif
+`;
+const HIDE_GONE = `#include <project_vertex>
+#ifdef USE_BATCHING_COLOR
+  if (wdAlive < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // the whole triangle collapses to one point off screen
+#endif`;
+
+/** Shadow pass material for structures. */
+export function structureDepth() {
+  const m = new THREE.MeshDepthMaterial();
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uElems = shared.uElems;
+    s.vertexShader = s.vertexShader.replace('#include <batching_pars_vertex>', '#include <batching_pars_vertex>\n' + ELEM_PARS)
+      .replace('#include <project_vertex>', `
+#ifdef USE_BATCHING_COLOR
+  float wdId; float wdAlive = wdElem(getBatchingColor(getIndirectIndex(gl_DrawID)), wdId).w;
+#endif
+` + HIDE_GONE);
+  };
+  m.customProgramCacheKey = () => 'wd-depth';
+  return m;
+}
+
 const STATE_VERT_PARS = `
 varying vec4 vState;
 varying vec3 vLocal;
 uniform vec4 uState;
+${ELEM_PARS}
 #include <color_pars_vertex>`;
 const STATE_VERT = `
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA ) || defined( USE_BATCHING_COLOR )
@@ -62,8 +101,12 @@ const STATE_VERT = `
   vColor.rgb *= color;
 #endif
 #ifdef USE_BATCHING_COLOR
-  vState = getBatchingColor(getIndirectIndex(gl_DrawID));
-  vLocal = position + fract(vec3(getIndirectIndex(gl_DrawID)) * vec3(0.7549, 0.5698, 0.3247)) * 5.0;
+  float wdId;
+  vState = wdElem(getBatchingColor(getIndirectIndex(gl_DrawID)), wdId);
+  float wdAlive = vState.w;
+  vState.w = 0.0;
+  if (wdId < 0.0) wdId = getIndirectIndex(gl_DrawID);
+  vLocal = position + fract(vec3(wdId) * vec3(0.7549, 0.5698, 0.3247)) * 5.0;
 #else
   vState = uState;
   vLocal = position;
@@ -88,7 +131,7 @@ if (vState.x + vState.y + vState.z > 0.004) {
   float rim = smoothstep(0.22, 0.0, abs(nz.r * 0.85 + 0.03 - vState.x * 1.12));
   diffuseColor.rgb *= 1.0 - 0.55 * rim * step(0.02, vState.x) * (1.0 - burnt);
   float crawl = texture2D(uNoise, nuv * 1.7 + vec2(uTime * 0.021, -uTime * 0.034)).a;
-  float veins = smoothstep(0.70, 0.98, crawl) * (0.35 + 0.65 * burnt) + rim * 0.75;
+  float veins = smoothstep(0.80, 1.0, crawl) * (0.25 + 0.65 * burnt) + rim * 0.6;
   wdHeat = uGlow * vState.y * veins * (0.75 + 0.25 * sin(uTime * 7.0 + nz.g * 20.0));
   wdWet = smoothstep(nz.g * 0.5, nz.g * 0.5 + 0.3, vState.z);
   diffuseColor.rgb *= mix(1.0, 0.52, wdWet);
@@ -102,13 +145,14 @@ export function patchState(mat: THREE.MeshStandardMaterial, extra?: (s: THREE.We
     s.uniforms.uGlow = { value: glow }; // how much burning surfaces light up: straw a lot, plaster barely
     s.uniforms.uTime = shared.uTime;
     s.uniforms.uNoise = shared.uNoise;
-    s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', STATE_VERT_PARS).replace('#include <color_vertex>', STATE_VERT);
+    s.uniforms.uElems = shared.uElems;
+    s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', STATE_VERT_PARS).replace('#include <color_vertex>', STATE_VERT).replace('#include <project_vertex>', HIDE_GONE);
     s.fragmentShader = s.fragmentShader
       .replace('#include <color_pars_fragment>', STATE_FRAG_PARS)
       .replace('#include <color_fragment>', STATE_FRAG)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.16, wdWet);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += mix(vec3(1.5, 0.22, 0.02), vec3(2.6, 0.95, 0.12), wdHeat) * wdHeat * wdHeat * 1.3;
+  totalEmissiveRadiance += mix(vec3(1.5, 0.20, 0.02), vec3(2.3, 0.72, 0.08), wdHeat) * wdHeat * wdHeat;
   totalEmissiveRadiance += vec3(1.0, 0.9, 0.8) * vState.w;`);
     extra?.(s);
   };
@@ -117,8 +161,8 @@ export function patchState(mat: THREE.MeshStandardMaterial, extra?: (s: THREE.We
 }
 
 const SURF: Record<string, { rough: number; metal?: number; bump?: number; glow?: number }> = {
-  timber: { rough: 0.82 }, planks: { rough: 0.8 }, boards: { rough: 0.78 }, thatch: { rough: 0.95 }, plaster: { rough: 0.92, glow: 0.45 }, stone: { rough: 0.84 },
-  cobble: { rough: 0.8 }, grass: { rough: 0.95 }, dirt: { rough: 0.95 }, shingle: { rough: 0.72, glow: 0.5 }, cloth: { rough: 0.95 },
+  timber: { rough: 0.82 }, planks: { rough: 0.8 }, boards: { rough: 0.78 }, thatch: { rough: 0.95 }, plaster: { rough: 0.92, glow: 0.45 }, stone: { rough: 0.84, glow: 0.4 },
+  cobble: { rough: 0.8, glow: 0.4 }, grass: { rough: 0.95 }, dirt: { rough: 0.95 }, shingle: { rough: 0.72, glow: 0.5 }, cloth: { rough: 0.95 },
   robe: { rough: 0.9, bump: 0.7 }, iron: { rough: 0.45, metal: 0.55 }, leaf: { rough: 0.85 }, paint: { rough: 0.6, bump: 0.5 },
 };
 export const SURFACE_NAMES = Object.keys(SURF);

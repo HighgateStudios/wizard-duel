@@ -2,16 +2,18 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { clamp, dist, len, sub, type V3 } from './math';
 import type { GameEvent } from './events';
+import { matOf } from './matprops';
 import type { Element } from './structures';
 
 export const MAX_DEBRIS = 150;
-const LIFE = 16, SHRINK = 0.7;
+const LIFE = 16, RUBBLE_LIFE = 8, SHRINK = 0.7;
+const CLEAR = 0.3; // seconds before a new piece collides with other pieces, so a wall bursts instead of staying wedged in its own hole
 const G_STATIC = 0x0001, G_DEBRIS = 0x0002, G_WIZARD = 0x0004;
 const groups = (member: number, hits: number) => (member << 16) | hits;
 
 export interface Debris {
   id: number; el: Element; cell: number; body: RAPIER.RigidBody; pos: V3; rot: { x: number; y: number; z: number; w: number };
-  prev: V3; prevRot: { x: number; y: number; z: number; w: number }; age: number; life: number; scale: number; size: number;
+  col: RAPIER.Collider; free: boolean; prev: V3; prevRot: { x: number; y: number; z: number; w: number }; age: number; life: number; scale: number; size: number;
   char: number; heat: number; wet: number; speed: number; settled: number;
 }
 
@@ -59,9 +61,10 @@ export class DebrisWorld {
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(center.x, center.y, center.z).setLinvel(vel.x, vel.y, vel.z)
       .setAngvel({ x: r() * spin * sp, y: r() * spin * sp, z: r() * spin * sp }).setLinearDamping(0.08).setAngularDamping(0.5));
     const desc = RAPIER.ColliderDesc.convexHull(pts) ?? RAPIER.ColliderDesc.ball(size * 0.25);
-    this.world.createCollider(desc.setDensity(density).setFriction(0.75).setRestitution(0.12).setCollisionGroups(groups(G_DEBRIS, G_STATIC | G_DEBRIS | G_WIZARD)), body);
+    const col = this.world.createCollider(desc.setDensity(density).setFriction(0.75).setRestitution(0.12).setCollisionGroups(groups(G_DEBRIS, G_STATIC | G_WIZARD)), body);
+    const life = matOf(el.def.mat).flam > 0.2 ? LIFE : RUBBLE_LIFE; // stone goes sooner, so an opened wall soon looks open
     const pos = { ...center }, q = { x: 0, y: 0, z: 0, w: 1 };
-    this.list.push({ id: this.nextId++, el, cell, body, pos, rot: q, prev: { ...pos }, prevRot: { ...q }, age: 0, life: LIFE * (0.75 + Math.abs(r()) * 0.5), scale: 1, size,
+    this.list.push({ id: this.nextId++, el, cell, body, col, free: true, pos, rot: q, prev: { ...pos }, prevRot: { ...q }, age: 0, life: life * (0.75 + Math.abs(r()) * 0.5), scale: 1, size,
       char: el.char, heat: el.burning ? 1 : el.heat, wet: el.wet, speed: 0, settled: 0 });
   }
 
@@ -85,7 +88,7 @@ export class DebrisWorld {
       d.body.setAngvel({ x: dz * f * 1.5, y: f * 0.4, z: -dx * f * 1.5 }, true);
       if (wet) { if (d.heat > 0.3) this.emit({ t: 'steam', p: { ...d.pos }, amount: 0.35 }); d.wet = Math.min(1, d.wet + wet); d.heat = 0; }
       if (heat && d.wet < 0.3) d.heat = Math.min(1, d.heat + heat);
-      d.age = Math.min(d.age, LIFE * 0.5);
+      d.age = Math.min(d.age, d.life * 0.5);
     }
   }
 
@@ -102,7 +105,8 @@ export class DebrisWorld {
       if (d.speed - sp > 2.2 && thuds < 6 && d.size > 0.3) { thuds++; this.emit({ t: 'thud', p: { ...d.pos }, mat: d.el.def.mat, speed: d.speed, size: d.size }); }
       d.speed = sp;
       d.age += dt;
-      d.heat = Math.max(0, d.heat - dt * 0.09);
+      if (d.free && d.age > CLEAR) { d.free = false; d.col.setCollisionGroups(groups(G_DEBRIS, G_STATIC | G_DEBRIS | G_WIZARD)); }
+      d.heat = Math.max(0, d.heat - dt * (matOf(d.el.def.mat).flam > 0 ? 0.09 : 0.3));
       d.wet = Math.max(0, d.wet - dt * 0.03);
       if (d.heat > 0.2) d.char = Math.min(1, d.char + dt * 0.12);
       const left = d.life - d.age;

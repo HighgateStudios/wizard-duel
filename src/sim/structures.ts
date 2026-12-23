@@ -161,8 +161,8 @@ export class StructureWorld {
   }
 
   private throwFrom(c: V3, p: V3, push: number, dir: V3): V3 {
-    const away = norm(add(sub(c, p), scale(dir, 0.9)));
-    const s = push * this.rng.range(0.55, 1.2);
+    const away = norm(add(sub(c, p), scale(dir, 1.5)));
+    const s = push * this.rng.range(0.8, 1.4);
     return { x: away.x * s, y: away.y * s + push * this.rng.range(0.15, 0.5), z: away.z * s };
   }
 

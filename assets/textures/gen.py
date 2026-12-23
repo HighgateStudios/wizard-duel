@@ -411,15 +411,18 @@ def sprites():
         lum = np.clip(np.broadcast_to(lum, a.shape), 0, 1)
         cells.append(np.stack([lum, lum, lum, a], -1))
 
-    for i in range(4):  # 0-3 flame tongues: teardrop, licked edges, bright core low down
-        y = yy + 0.12
-        w = 0.60 * np.sqrt(np.clip(1 - ((y - 0.28) / 0.62) ** 2, 0, 1)) * (y > 0.28) + \
-            0.60 * np.clip((y + 0.95) / 1.23, 0, 1) ** 1.25 * (y <= 0.28)
-        sway = 0.26 * np.sin(y * 4.2 + i * 1.7) * np.clip(0.5 - y, 0, 1)
-        d = np.abs(xx + sway + warp[i] * 0.55 * np.clip(0.9 - y, 0, 1.4)) - w * (1 + warp[(i + 3) % 8] * 0.7)
-        a = smooth(0.05, -0.10, d)
-        core = smooth(0.0, -0.42, d + 0.10 * np.clip(-y, 0, 1))
-        add(0.35 + 0.65 * core, a)
+    for i in range(4):  # 0-3 flames: three licks out of one body. Brightness has three painted steps, rim to core
+        up = np.clip((0.62 - yy) / 1.5, 0, 1.2)  # 0 at the base, 1 at the tallest tip
+        d = np.hypot(xx * 1.05, (yy - 0.42) * 1.15) - 0.44
+        for x0, h, wd in ((-0.27, (0.62, 0.86, 0.55, 0.74)[i], 0.25), (0.03, (1.0, 0.72, 0.96, 1.0)[i], 0.30), (0.29, (0.70, 0.98, 0.80, 0.52)[i], 0.24)):
+            t = np.clip(up / h, 0, 1.3)
+            c = x0 * (1 - 0.25 * t) + 0.17 * np.sin(t * 3.6 + i * 1.9 + x0 * 5) * t
+            w = wd * np.clip(1 - t, 0, 1) ** 0.75 * (0.8 + 0.5 * np.sin(np.clip(t, 0, 1) * 2.6))
+            d = np.minimum(d, np.where(t < 1, np.abs(xx - c) - w, 1.0))
+        d = d + warp[i] * 0.16
+        body = smooth(1.0, 0.1, up)
+        lum = 0.30 + 0.33 * smooth(-0.05, -0.09, d) + 0.37 * smooth(-0.15, -0.24, d - 0.05 * body)
+        add(lum, smooth(0.02, -0.035, d) * smooth(0.86, 0.62, yy))
     for i in range(3):  # 4-6 puffs: clustered lobes, lit from above
         lum, a = np.zeros((S, S), np.float32), np.zeros((S, S), np.float32)
         for j in range(15):

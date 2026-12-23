@@ -28,6 +28,7 @@ const hud = new Hud(document.getElementById('ui')!);
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: false });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
 const pipe = new Pipeline(renderer);
 const scene = new THREE.Scene(), env = new Environment(scene), camera = new THREE.PerspectiveCamera(70, 1, 0.08, 900);
 const mats = new Materials(), lib = new AssetLib(), sfx = new Sfx();
@@ -186,7 +187,7 @@ function pose(dt: number, alpha: number) {
 }
 
 // ---------------------------------------------------------------- drawing
-let info = { calls: 0, tris: 0 };
+let info = { calls: 0, tris: 0 }, shadowAt = 0;
 function frame() {
   const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio, 1.5);
   if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); pipe.setSize(Math.round(w * pr), Math.round(h * pr)); }
@@ -194,6 +195,10 @@ function frame() {
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   particles.upload(camera);
+  view.cull(camera.position.x, camera.position.z);
+  // Shadows refresh at up to 45 times a second. Nobody can tell, and it saves half the triangles on average.
+  const now = performance.now();
+  if (SHOT || now - shadowAt > 21) { renderer.shadowMap.needsUpdate = true; shadowAt = now; }
   env.follow(camera.position, camera.getWorldDirection(tmp));
   pipe.hurt = mode === 'play' ? hurtFx + (game.wizards[me].hp < 25 && game.wizards[me].alive ? 0.22 : 0) : 0;
   renderer.info.autoReset = false;

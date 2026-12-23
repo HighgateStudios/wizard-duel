@@ -1,6 +1,6 @@
 // One draw call for every particle. Premultiplied blending lets fire (additive) and smoke (opaque) share it.
 import * as THREE from 'three';
-import { FOG_FN, SUN_DIR, shared } from './materials';
+import { FOG_FN, shared } from './materials';
 
 const MAX = 3000;
 type RGB = [number, number, number];
@@ -8,11 +8,11 @@ interface Kind {
   sprite: number; count?: number;         // atlas cell, and how many variants follow it
   life: [number, number]; size: [number, number, number]; // size at birth, middle, death (x random scale)
   color: RGB[]; alpha: [number, number, number]; add: number; // additive amount 0..1
-  drag?: number; grav?: number; turb?: number; spin?: number; stretch?: number; flat?: boolean; lit?: boolean; bounce?: boolean;
+  drag?: number; grav?: number; turb?: number; spin?: number; stretch?: number; flat?: boolean; lit?: boolean; bounce?: boolean; fire?: boolean;
 }
 export const KINDS = {
-  flame:   { sprite: 0, count: 4, life: [0.42, 0.85], size: [0.55, 1.0, 0.22], color: [[2.5, 1.35, 0.36], [2.0, 0.66, 0.07], [1.15, 0.17, 0.02], [0.22, 0.04, 0.03]], alpha: [0.6, 0.85, 0], add: 0.42, drag: 1.4, grav: -3.4, turb: 2.2, spin: 0.5 },
-  jet:     { sprite: 0, count: 4, life: [0.34, 0.52], size: [0.16, 0.9, 1.25], color: [[3.2, 2.2, 1.0], [2.5, 0.95, 0.12], [1.4, 0.24, 0.03], [0.3, 0.05, 0.03]], alpha: [0.75, 0.75, 0], add: 0.5, drag: 1.1, grav: -2.2, turb: 1.4, spin: 3 },
+  flame:   { sprite: 0, count: 4, fire: true, life: [0.45, 0.9], size: [0.6, 1.2, 0.3], color: [[1.75, 1.0, 0.27], [1.6, 0.58, 0.08], [1.15, 0.24, 0.03], [0.40, 0.06, 0.03]], alpha: [0.9, 0.95, 0], add: 0.22, drag: 1.4, grav: -3.4, turb: 2.2, spin: 0.5 },
+  jet:     { sprite: 0, count: 4, fire: true, life: [0.34, 0.52], size: [0.16, 0.9, 1.25], color: [[3.2, 2.2, 1.0], [2.5, 0.95, 0.12], [1.4, 0.24, 0.03], [0.3, 0.05, 0.03]], alpha: [0.8, 0.8, 0], add: 0.38, drag: 1.1, grav: -2.2, turb: 1.4, spin: 3 },
   smoke:   { sprite: 4, count: 3, life: [1.8, 3.6], size: [0.5, 1.5, 2.6], color: [[0.20, 0.17, 0.16], [0.24, 0.22, 0.22], [0.36, 0.36, 0.38]], alpha: [0, 0.52, 0], add: 0, drag: 0.7, grav: -1.5, turb: 0.9, spin: 0.5, lit: true },
   steam:   { sprite: 4, count: 3, life: [0.9, 2.0], size: [0.35, 1.45, 2.3], color: [[0.60, 0.64, 0.69], [0.56, 0.61, 0.67], [0.52, 0.57, 0.64]], alpha: [0.70, 0.46, 0], add: 0.04, drag: 1.7, grav: -2.6, turb: 1.4, spin: 0.7, lit: true },
   mist:    { sprite: 4, count: 3, life: [0.4, 0.9], size: [0.3, 0.8, 1.3], color: [[0.42, 0.70, 0.98], [0.50, 0.74, 0.95]], alpha: [0.42, 0.26, 0], add: 0.1, drag: 2.2, grav: 1.0, turb: 0.5, spin: 0.6, lit: true },
@@ -56,7 +56,7 @@ export class Particles {
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
       vertexShader: `
         attribute vec4 iPos, iCol, iMisc, iVel; // pos+size, premultiplied-ready color, (rot, sprite, additive, flat), velocity+stretch
-        varying vec2 vUv; varying vec4 vCol; varying float vAdd; varying vec3 vRay;
+        varying vec2 vUv; varying vec4 vCol; varying float vAdd, vFire, vFade; varying vec3 vRay;
         void main(){
           float near = 0.0; vec3 shade = vec3(1.0);
           float c = cos(iMisc.x), s = sin(iMisc.x);
@@ -70,24 +70,26 @@ export class Particles {
               float L = length(v); vec3 ax = L > 0.01 ? v / L : up, sd = normalize(cross(ax, view));
               wp = iPos.xyz + sd * q.x * iPos.w + ax * q.y * (iPos.w + L * iVel.w);
             } else { vec2 r = vec2(q.x * c - q.y * s, q.x * s + q.y * c); wp = iPos.xyz + (right * r.x + up * r.y) * iPos.w; near = iPos.w * 0.6;
-              if (iMisc.w < -0.5) shade = mix(vec3(0.60, 0.64, 0.74), vec3(1.22, 1.16, 1.06), clamp(r.y * 0.42 + r.x * 0.12 + 0.55, 0.0, 1.0)); }
+              if (iMisc.w < -0.5 && iMisc.w > -1.5) shade = mix(vec3(0.60, 0.64, 0.74), vec3(1.22, 1.16, 1.06), clamp(r.y * 0.42 + r.x * 0.12 + 0.55, 0.0, 1.0)); }
           }
           vec2 cell = vec2(mod(iMisc.y, 4.0), floor(iMisc.y / 4.0));
           vUv = (cell + vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5) * 0.985 + 0.0075) / 4.0; vUv.y = 1.0 - vUv.y;
-          vCol = vec4(iCol.rgb * shade, iCol.a); vAdd = iMisc.z; vRay = wp - cameraPosition;
+          vCol = vec4(iCol.rgb * shade, iCol.a); vAdd = iMisc.z; vFire = iMisc.w < -1.5 ? 1.0 : 0.0; vRay = wp - cameraPosition;
+          vFade = smoothstep(0.25 + iPos.w * 0.5, 1.0 + iPos.w * 2.4, distance(iPos.xyz, cameraPosition)); // big puffs thin out before they fill the screen
           vec4 vp = viewMatrix * vec4(wp, 1.0);
           gl_Position = projectionMatrix * vp;
           // Test puffs as if they were half a radius closer, so they do not end in a hard line where they enter a wall.
           if (near > 0.0) { vec4 k = projectionMatrix * vec4(vp.xy, min(vp.z + near, -0.1), 1.0); gl_Position.z = k.z / k.w * gl_Position.w; }
         }`,
       fragmentShader: `
-        uniform sampler2D tex; varying vec2 vUv; varying vec4 vCol; varying float vAdd; varying vec3 vRay;
+        uniform sampler2D tex; varying vec2 vUv; varying vec4 vCol; varying float vAdd, vFire, vFade; varying vec3 vRay;
         ${FOG_FN}
         void main(){
           vec4 t = texture2D(tex, vUv);
-          float a = t.a * vCol.a * smoothstep(0.25, 1.1, length(vRay));
+          float a = t.a * vCol.a * vFade;
           if (a < 0.004) discard;
           vec3 c = vCol.rgb * t.rgb;
+          if (vFire > 0.5) c = vCol.rgb * mix(vec3(0.62, 0.17, 0.05), vec3(1.05, 1.12, 1.35), smoothstep(0.28, 1.0, t.r)); // red rim, hot core
           vec3 fg = wdFog(c, vRay, cameraPosition);
           c = mix(fg, c, vAdd);
           gl_FragColor = vec4(c * a, a * (1.0 - vAdd));
@@ -161,11 +163,10 @@ export class Particles {
       const lit = k.lit ? 1.35 : 1;
       P[o] = f[b]; P[o + 1] = f[b + 1]; P[o + 2] = f[b + 2]; P[o + 3] = sz * f[b + 8] * 0.5;
       C[o] = (A[0] + (B[0] - A[0]) * cf) * f[b + 11] * lit; C[o + 1] = (A[1] + (B[1] - A[1]) * cf) * f[b + 12] * lit; C[o + 2] = (A[2] + (B[2] - A[2]) * cf) * f[b + 13] * lit; C[o + 3] = al * f[b + 14];
-      M[o] = f[b + 9]; M[o + 1] = this.sprite[i]; M[o + 2] = k.add; M[o + 3] = k.flat ? 1 : k.lit ? -1 : 0;
+      M[o] = f[b + 9]; M[o + 1] = this.sprite[i]; M[o + 2] = k.add; M[o + 3] = k.flat ? 1 : k.lit ? -1 : k.fire ? -2 : 0;
       V[o] = f[b + 3]; V[o + 1] = f[b + 4]; V[o + 2] = f[b + 5]; V[o + 3] = k.stretch ?? 0;
     }
     for (const a of [this.aPos, this.aCol, this.aMisc, this.aVel]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
     this.geo.instanceCount = n;
   }
 }
-void SUN_DIR;

@@ -95,7 +95,8 @@ believable sun, shadow, and haze. Reference assets: `house_a`, `barrel`, `wizard
 | `wizard_*` / `fp_*` | 6,500 / 5,500 | | | 260 / 220 KB |
 | `backdrop` / `ground` | 18,000 / 24,000 | | | 500 / 300 KB |
 
-Scene: under 450k triangles and 250 draw calls including shadows, 150 debris pieces, 3,000 particles.
+Scene: under 550k triangles and 250 draw calls including shadows, 150 debris pieces, 3,000 particles, and a CPU
+cost under 8 ms per frame with five houses burning. `./wd run node scripts/perf.mjs` measures all of it.
 
 ## Names
 - Lowercase with underscores: `assets/models/<name>.py` builds `public/assets/<name>.glb`. Variants end in

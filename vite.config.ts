@@ -9,6 +9,8 @@ export default defineConfig({
     allowedHosts: ['.local', '.lan', '.home'],
     watch: { ignored: ['**/shots/**', '**/.cache/**'] },
   },
+  // Found up front, so a fresh clone does not reload the page halfway through its first load
+  optimizeDeps: { include: ['three', 'three/examples/jsm/geometries/ConvexGeometry.js', 'three/examples/jsm/libs/meshopt_decoder.module.js', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/math/ConvexHull.js', 'three/examples/jsm/utils/BufferGeometryUtils.js', '@dimforge/rapier3d-compat'] },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 4000,
