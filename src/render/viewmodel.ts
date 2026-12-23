@@ -52,14 +52,14 @@ export class ViewModel {
     R[0] += sprint * 0.12; R[4] -= sprint * 0.03; Q[2] += sprint * 0.2 + s * 0.05 * this.bob; Q[5] += s * 0.05 * this.bob; R[5] -= s * 0.02 * this.bob;
     if (w.flaming) {
       const j = Math.sin(this.t * 47) * 0.006, k = Math.sin(this.t * 31) * 0.006;
-      R[0] = -0.75; R[1] = 0.16; R[3] = -0.05 + j; R[4] = 0.03 + k; R[5] = -0.05; Q[0] = 0.3; Q[1] = -0.35; Q[3] = 0.10; Q[4] = 0.10 + k; Q[5] = -0.08;
+      R[0] = -0.50; R[1] = 0.14; R[3] = -0.06 + j; R[4] = 0.12 + k; R[5] = -0.10; Q[0] = 0.1; Q[1] = -0.25; Q[3] = 0.06; Q[4] = 0.03 + k; Q[5] = -0.06;
     } else if (w.castSpell === 'wave' && c < 0.75) {
       const a = ease(c / 0.10), b = ease((c - 0.13) / 0.13), k = 1 - ease((c - 0.42) / 0.33);
-      R[0] = L(L(0, 0.55, a), -0.95, b) * k; R[4] = L(L(0, 0.17, a), -0.02, b) * k; R[3] = L(0, -0.10, a) * k; R[5] = L(0, -0.14, b) * k;
-      Q[0] = L(L(0, 0.6, a), -0.7, b) * k; Q[4] = L(L(0, 0.24, a), 0.06, b) * k; Q[3] = L(0, 0.10, a) * k; Q[5] = L(0, -0.18, b) * k;
+      R[0] = L(L(0, 0.35, a), -0.62, b) * k; R[4] = L(L(0, 0.10, a), 0.08, b) * k; R[3] = L(0, -0.10, a) * k; R[5] = L(0, -0.16, b) * k;
+      Q[0] = L(L(0, 0.35, a), -0.45, b) * k; Q[4] = L(L(0, 0.12, a), 0.12, b) * k; Q[3] = L(0, 0.10, a) * k; Q[5] = L(0, -0.18, b) * k;
     } else if (c < 0.5) {
       const heavy = this.kind === 'red' ? 1 : 0.65, a = ease(c / 0.045), k = 1 - ease((c - 0.07) / (this.kind === 'red' ? 0.42 : 0.24));
-      R[0] = -0.62 * a * k * heavy; R[4] = 0.035 * a * k; R[5] = -0.13 * a * k * heavy; R[3] = -0.03 * a * k;
+      R[0] = -0.45 * a * k * heavy; R[4] = 0.075 * a * k; R[5] = -0.16 * a * k * heavy; R[3] = -0.03 * a * k;
       Q[0] = 0.25 * a * k; Q[4] = 0.05 * a * k * heavy; Q[5] = -0.05 * a * k; Q[2] = -0.15 * a * k;
     }
     for (const [arm, v] of [['arm_R', R], ['arm_L', Q]] as const) { const o = g(arm), p = r(arm); o.rotation.set(v[0], v[1], v[2]); o.position.set(p.x + v[3], p.y + v[4], p.z + v[5]); }

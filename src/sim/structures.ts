@@ -21,7 +21,7 @@ export interface Cell { idx: number; center: V3; hull: Placed | null; brush: Bru
 export interface Element {
   gid: number; st: Structure; idx: number; def: ElementDef; center: V3; hull: Placed; brush: Brush | null;
   state: 0 | 1 | 2; // intact, broken, gone
-  hp: number; heat: number; char: number; wet: number; burning: boolean; fuel: number; fuel0: number; crackle: number;
+  hp: number; heat: number; char: number; wet: number; burning: boolean; heated: number; fuel: number; fuel0: number; crackle: number;
   links: number[]; under: number[]; near: Element[]; cells: Cell[]; dirty: boolean; active: boolean;
 }
 export interface Structure { id: number; def: StructureDef; at: V3; yaw: number; els: Element[]; check: number; min: V3; max: V3 }
@@ -52,7 +52,7 @@ export class StructureWorld {
       const el: Element = {
         gid: this.elements.length, st, idx, def: d, hull, brush: null, state: 0,
         center: { x: at.x + d.center.x * c + d.center.z * s, y: at.y + d.center.y, z: at.z - d.center.x * s + d.center.z * c },
-        hp: 0, heat: 0, char: 0, wet: 0, burning: false, fuel, fuel0: fuel, crackle: 0, links: [], under: [], near: [], cells: [], dirty: true, active: false,
+        hp: 0, heat: 0, char: 0, wet: 0, burning: false, heated: -9, fuel, fuel0: fuel, crackle: 0, links: [], under: [], near: [], cells: [], dirty: true, active: false,
       };
       el.cells = d.cells.map((k, i) => ({
         idx: i, hull: null, brush: null, alive: false, hp: 0, touches: [],
@@ -116,7 +116,7 @@ export class StructureWorld {
     for (const c of e.cells) { if (c.brush) this.unsolid(c); c.alive = false; }
     if (!e.brush) { e.brush = this.world.add(e.hull, e); this.debris.addStatic(e, e.hull.points); }
     const m = matOf(e.def.mat);
-    e.state = 0; e.hp = m.hp * e.def.hp; e.heat = e.char = e.wet = 0; e.burning = false; e.fuel = e.fuel0;
+    e.state = 0; e.hp = m.hp * e.def.hp; e.heat = e.char = e.wet = 0; e.burning = false; e.fuel = e.fuel0; e.heated = -9;
     this.touch(e);
   }
 
@@ -272,6 +272,7 @@ export class StructureWorld {
     e.char = Math.min(0.55, e.char + amount * (m.flam > 0 ? 0.10 : 0.16));
     if (m.flam > 0 && !e.burning && e.fuel > 0) {
       e.heat = Math.min(1.2, e.heat + amount * m.flam);
+      e.heated = this.time;
       if (e.heat >= 1) { e.burning = true; this.burning.add(e); this.emit({ t: 'ignite', p: { ...e.center }, mat: e.def.mat }); }
     } else if (m.flam <= 0) e.heat = Math.min(0.5, e.heat + amount * 0.3);
     this.wake(e); this.touch(e);
@@ -320,7 +321,7 @@ export class StructureWorld {
       const life = clamp(1 - e.fuel / e.fuel0, 0, 1);
       e.heat = Math.min(1.2, e.heat + T * 0.5);
       e.char = Math.max(e.char, Math.min(1, life * 1.25));
-      const strength = matOf(e.def.mat).flam > 1 ? 0.27 : 0.20;
+      const strength = matOf(e.def.mat).flam > 1 ? 0.24 : 0.17;
       for (const o of e.near) {
         if (o.burning || o.state === 2 || o.fuel <= 0) continue;
         const up = o.center.y > e.center.y + 0.3 ? 1.5 : o.center.y < e.center.y - 0.6 ? 0.55 : 1;
@@ -331,7 +332,8 @@ export class StructureWorld {
     }
     for (const e of [...this.active]) {
       if (e.wet > 0) e.wet = Math.max(0, e.wet - T * 0.028);
-      if (!e.burning && e.heat > 0) e.heat = Math.max(0, e.heat - T * 0.11);
+      // Cool down only once nothing nearby is feeding it, so lone beams beside a fire do catch in the end
+      if (!e.burning && e.heat > 0 && this.time - e.heated > 0.7) e.heat = Math.max(0, e.heat - T * 0.11);
       this.touch(e);
       if (!e.burning && e.wet <= 0 && e.heat <= 0) { e.active = false; this.active.delete(e); }
     }

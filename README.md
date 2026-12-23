@@ -31,7 +31,7 @@ rebuilds itself.
 | `Shift` | Sprint |
 | `Space` | Jump. Hold it to hop as soon as you land |
 | Left button | Main spell: water bolt, or fireball |
-| Right button | Second spell: tidal wave (42 mana), or flame stream |
+| Right button | Second spell: tidal wave (46 mana), or flame stream |
 | `P` | Switch between the smooth and the pixelated render mode |
 | `M`, `-` `+`, `F3`, `Esc` | Sound, mouse speed, statistics, pause |
 

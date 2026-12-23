@@ -22,10 +22,10 @@ export interface Wave { id: number; owner: number; p: V3; prev: V3; dir: V3; gon
 export interface GroundFire { id: number; p: V3; age: number; life: number; r: number }
 
 export const SPELLS = {
-  bolt: { speed: 46, cool: 0.34, direct: 15, splash: 8, radius: 1.5 },
-  fireball: { speed: 27, cool: 0.85, direct: 14, splash: 38, radius: 3.4 },
-  wave: { speed: 15, cool: 1.1, mana: 42, damage: 26, range: 21, half: 2.3 },
-  flame: { range: 9.5, manaPerSec: 24, damage: 1.35, tick: 0.05 },
+  bolt: { speed: 46, cool: 0.36, direct: 13, splash: 7, radius: 1.5 },
+  fireball: { speed: 34, cool: 0.8, direct: 14, splash: 44, radius: 3.7 },
+  wave: { speed: 15, cool: 1.1, mana: 46, damage: 12, range: 21, half: 2.3 },
+  flame: { range: 9.5, manaPerSec: 24, damage: 1.9, tick: 0.05 },
 };
 
 type Mark = { x: number; z: number; yaw: number };
@@ -115,7 +115,7 @@ export class Game {
   private wizard(w: WizardState, cmd: InputCmd, dt: number) {
     w.castAge += dt; w.sinceHurt += dt;
     w.cool1 = Math.max(0, w.cool1 - dt); w.cool2 = Math.max(0, w.cool2 - dt);
-    w.shield = Math.max(0, w.shield - dt); w.wet = Math.max(0, w.wet - dt * 0.12);
+    w.shield = Math.max(0, w.shield - dt); w.wet = Math.max(0, w.wet - dt * 0.24);
     if (!w.alive) {
       w.flaming = false;
       const idle = { ...cmd, fwd: 0, side: 0, jump: false, sprint: false };
@@ -133,7 +133,7 @@ export class Game {
       if (w.stride > 2.3) { w.stride = 0; this.events.push({ t: 'step', who: w.id, p: copy(w.pos) }); }
     }
     if (w.pos.y < -10) this.hurt(w, w.id, 999, 'debris', v3());
-    w.mana = Math.min(100, w.mana + dt * (w.flaming ? 0 : 17));
+    w.mana = Math.min(100, w.mana + dt * (w.flaming ? 0 : 13));
     if (w.sinceHurt > 6) w.hp = Math.min(100, w.hp + dt * 6);
     // Standing in or beside fire
     if (this.tick % 12 === 0) {
@@ -173,7 +173,9 @@ export class Game {
           w.castAge = 0; w.castSpell = 'wave';
           const d = lookDir(w.yaw, 0), start = mad(v3(w.pos.x, w.pos.y, w.pos.z), d, 1.4);
           this.waves.push({ id: this.nextId++, owner: w.id, p: start, prev: copy(start), dir: d, gone: 0, energy: 100, hit: new Set(), hitWizard: false });
-          w.wet = 1; // the caster gets splashed, which also puts them out
+          // The splash puts the caster out, but does not leave them fireproof
+          if (w.burn > 0) { w.burn = 0; this.events.push({ t: 'steam', p: this.chest(w), amount: 0.8 }); }
+          w.wet = Math.max(w.wet, 0.3);
           this.events.push({ t: 'cast', who: w.id, spell: 'wave', p: this.muzzle(w).from, dir: d });
           return;
         }
@@ -288,6 +290,7 @@ export class Game {
       this.explode(p, q.owner, S.radius, S.splash, 12.5, 'fireball');
       this.structures.blast(p, 2.3, 64, 8.5, scale(dir, 0.7));
       this.structures.heatAround(p, 2.7, 1.0);
+      this.structures.heatAround(p, 1.3, 1.9); // whatever it lands on catches, even solid timber
       this.debris.shove(p, 4.2, 9, undefined, 0, 0.7);
       if (n.y > 0.7) this.addFire(p, 0.8, 5);
     } else {
@@ -296,7 +299,7 @@ export class Game {
       this.structures.douse(p, 1.9, 0.75);
       this.debris.shove(p, 2.2, 6.5, dir, 0.7);
       this.quench(p, 1.5);
-      for (const w of this.wizards) if (dist(this.chest(w), p) < 1.9) w.wet = Math.min(1, w.wet + 0.5);
+      for (const w of this.wizards) if (dist(this.chest(w), p) < 1.9) w.wet = Math.min(1, w.wet + 0.3);
     }
   }
 
@@ -366,7 +369,7 @@ export class Game {
     for (const d of this.debris.list) {
       if (d.speed < 5.5 || d.size < 0.8 || d.age < 0.12) continue;
       for (const w of this.wizards) if (w.alive && w.sinceHurt > 0.25 && Math.hypot(d.pos.x - w.pos.x, d.pos.z - w.pos.z) < 0.55 + d.size * 0.2 && d.pos.y > w.pos.y + 0.6 && d.pos.y < w.pos.y + 2.2)
-        this.hurt(w, 1 - w.id, clamp(d.speed * d.size * 0.8, 3, 18), 'debris', v3(0, -1, 0));
+        this.hurt(w, 1 - w.id, clamp(d.speed * d.size * 0.5, 2, 12), 'debris', v3(0, -1, 0));
     }
   }
 

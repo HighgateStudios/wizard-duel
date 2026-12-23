@@ -10,7 +10,7 @@ export class Bot {
   nav: NavGrid;
   skill = 0.55; // 0..1: aim error, reaction, dodging
   mode: 'hunt' | 'fight' | 'quench' = 'hunt';
-  private rng = new Rng(77);
+  private rng: Rng;
   private route: NavNode[] = [];
   private think = 0;
   private seenFor = 0; private lostFor = 9;
@@ -20,7 +20,8 @@ export class Bot {
   private stuck = 0; private lastPos = v3();
   private yawV = 0; private pitchV = 0;
 
-  constructor(private game: Game, private id: number) {
+  constructor(private game: Game, private id: number, seed = 77) {
+    this.rng = new Rng(seed);
     this.nav = new NavGrid(game.brushes, game.level.half);
     this.cmd.yaw = game.wizards[id].yaw;
   }
@@ -49,7 +50,7 @@ export class Bot {
 
     let wish = v3(), aim: V3 | null = null;
     if (this.mode === 'fight' && sees) {
-      const keep = me.kind === 'red' ? [6, 13] : [8, 17];
+      const keep = me.kind === 'red' ? [4.5, 9.5] : [8, 17];
       if ((this.strafeT -= dt) <= 0) { this.strafeT = this.rng.range(0.45, 1.3); if (this.rng.next() < 0.7) this.strafe *= -1; }
       const to = sub(foe.pos, me.pos), l = Math.hypot(to.x, to.z) || 1, fx = to.x / l, fz = to.z / l;
       const push = d > keep[1] ? 1 : d < keep[0] ? -0.9 : 0.15;
@@ -58,6 +59,11 @@ export class Bot {
       const probe = mad(v3(me.pos.x, me.pos.y + 0.95, me.pos.z), v3(wish.x, 0, wish.z), 1.1);
       if (g.brushes.trace(v3(me.pos.x, me.pos.y + 1.0, me.pos.z), probe, 0.3, 0.5, 0.3).frac < 0.8) { this.strafe *= -1; this.strafeT = 0.5; if (this.stuck > 0.4) wish = v3(fx, 0, fz); }
       if (d > keep[1] + 4 && this.route.length > 1) wish = this.follow(me);
+      // Sidestep a wave that is coming this way, once it has been noticed
+      for (const q of g.waves) if (q.owner !== me.id && q.gone > lerp(6, 1.5, this.skill)) {
+        const r = sub(me.pos, q.p), along = r.x * q.dir.x + r.z * q.dir.z, across = r.z * q.dir.x - r.x * q.dir.z;
+        if (along > -0.5 && along < 11 && Math.abs(across) < 3.2) { const k = across >= 0 ? 1 : -1; wish = v3(-q.dir.z * k, 0, q.dir.x * k); }
+      }
       if ((this.jumpT -= dt) <= 0) { this.jumpT = this.rng.range(0.7, 2.2); c.jump = this.rng.next() < 0.35 + this.skill * 0.4; }
       // Lead the target; splash spells go for the feet
       const S = me.kind === 'red' ? SPELLS.fireball : SPELLS.bolt, tof = d / S.speed;
@@ -82,8 +88,8 @@ export class Bot {
       const on = Math.abs(dy) < 0.09 && Math.abs(dp) < 0.09;
       this.holdFire -= dt;
       if (this.mode === 'fight' && sees && this.seenFor > lerp(0.5, 0.2, this.skill)) {
-        const flame = me.kind === 'red' && d < SPELLS.flame.range - 0.8 && me.mana > (me.flaming ? 3 : 35);
-        const wave = me.kind === 'blue' && me.mana >= SPELLS.wave.mana && d < 14 && Math.abs(foe.pos.y - me.pos.y) < 1.5 && (this.wantSpecial < 0.3 || me.burn > 0.4 || d < 5);
+        const flame = me.kind === 'red' && d < SPELLS.flame.range - 0.8 && me.mana > (me.flaming ? 3 : 35) && foe.wet < 0.5;
+        const wave = me.kind === 'blue' && me.mana >= SPELLS.wave.mana && d < 14 && Math.abs(foe.pos.y - me.pos.y) < 1.5 && (this.wantSpecial < 0.16 || me.burn > 0.4 || (d < 4 && this.wantSpecial < 0.5));
         if (flame && Math.abs(dy) < 0.3) c.fire2 = true;
         else if (wave && Math.abs(dy) < 0.15) c.fire2 = true;
         else if (on && this.holdFire <= 0) { c.fire1 = true; if (this.rng.next() < 0.12) this.holdFire = this.rng.range(0.25, 0.8); }

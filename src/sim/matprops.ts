@@ -17,5 +17,8 @@ export const MATS: Record<string, MatProps> = {
   cloth:   { hp: 16,  flam: 2.6,  burn: 6,  density: 0.2, chips: 'cloth' },
   leaf:    { hp: 30,  flam: 1.3,  burn: 10, density: 0.3, chips: 'leaf' },
   iron:    { hp: 140, flam: 0,    burn: 0,  density: 3.0, chips: 'metal' },
+  cobble:  { hp: 120, flam: 0,    burn: 0,  density: 2.0, chips: 'stone' },
+  dirt:    { hp: 60,  flam: 0,    burn: 0,  density: 1.4, chips: 'dust' },
+  grass:   { hp: 40,  flam: 0,    burn: 0,  density: 0.8, chips: 'leaf' },
 };
 export const matOf = (m: string) => MATS[m] ?? MATS.timber;

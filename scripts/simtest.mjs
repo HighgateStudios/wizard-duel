@@ -53,6 +53,24 @@ const T = {
     let top = 0; for (let i = 0; i < 120 * 4; i++) { tick(1 / 120, { fwd: 1, yaw: 0, sprint: true, jump: i % 2 === 0 }); top = Math.max(top, speed(w)); }
     return [top < 9.2, `top ${top.toFixed(2)} m/s`];
   },
+  'landing neither bounces nor adds speed'() {
+    const { g, tick, w } = setup('blue'), bad = [];
+    clearLane(g);
+    for (const y of [0.01, 0.02, 0.05, 0.3, 1, 3]) for (const vz of [0, -7]) {
+      w.pos = { x: 5, y, z: 25 }; w.vel = { x: 0, y: 0, z: vz }; w.onGround = false;
+      let landed = false, up = 0, top = 0;
+      for (let i = 0; i < 100; i++) { tick(1 / 120, {}); if (w.onGround) landed = true; if (landed) up = Math.max(up, w.vel.y); top = Math.max(top, speed(w)); }
+      if (!w.onGround || up > 0.05 || top > Math.abs(vz) + 0.01) bad.push(`from ${y} m at ${vz}: ground ${w.onGround}, up ${up.toFixed(2)}, speed ${top.toFixed(2)}`);
+    }
+    return [!bad.length, bad.length ? bad.join('; ') : '12 drops, all settle'];
+  },
+  'a fireball sets the smithy on fire'() {
+    const { g, tick, put } = setup('red'), s = g.structures.list.find((k) => k.def.name === 'house_d');
+    const t = s.els.filter((e) => e.def.mat === 'timber' && e.center.y > 0.8 && e.center.y < 2)[0];
+    aimAt(g, put, t, 6); tick(0.4, {}); tick(0.05, { fire1: true }); tick(1.2, {});
+    const at = s.els.filter((e) => e.burning).length; let peak = at; for (let i = 0; i < 40; i++) { tick(1, {}); peak = Math.max(peak, s.els.filter((e) => e.burning).length); }
+    return [at >= 1 && peak >= 6, `${at} burning after the hit, ${peak} at the peak within 40 s`];
+  },
   'walls stop you, steps do not'() {
     const { g, tick, w } = setup('blue');
     clearLane(g, true);
@@ -164,15 +182,16 @@ const T = {
   'bot against bot plays a full duel'() {
     const { wd, g } = setup('blue');
     const a = new wd.Bot(g, 0), b = new wd.Bot(g, 1);
-    let walked = 0, idle = 0, worst = 0, kills = 0, fires = 0, broke = 0, last = g.wizards.map((w) => ({ ...w.pos }));
+    let walked = 0, idle = 0, worst = 0, worstAt = '', slow = 0, resets = 0, kills = 0, by = [0, 0], fires = 0, broke = 0, last = g.wizards.map((w) => ({ ...w.pos }));
     const t0 = performance.now();
     for (let i = 0; i < 120 * 100; i++) {
-      const s = performance.now(); g.step([a.update(1 / 120), b.update(1 / 120)]); worst = Math.max(worst, performance.now() - s);
-      for (const e of g.drain()) { if (e.t === 'die') kills++; if (e.t === 'ignite') fires++; if (e.t === 'break') broke++; if (e.t === 'break' || e.t === 'collapse' || e.t === 'burnout') for (const n of [a, b]) n.nav.invalidate({ x: e.p.x - 1, y: 0, z: e.p.z - 1 }, { x: e.p.x + 1, y: 0, z: e.p.z + 1 }); }
+      const s = performance.now(); g.step([a.update(1 / 120), b.update(1 / 120)]); const ms = performance.now() - s, ev = g.drain(), reset = ev.some((e) => e.t === 'reset');
+      if (reset) resets++; else { if (ms > 8) slow++; if (ms > worst) { worst = ms; worstAt = `${(i / 120).toFixed(1)} s, ${g.structures.burning.size} burning, ${g.debris.list.length} debris, ${ev.length} events`; } }
+      for (const e of ev) { if (e.t === 'die') { kills++; if (e.by !== e.who) by[e.by]++; } if (e.t === 'ignite') fires++; if (e.t === 'break') broke++; if (e.t === 'break' || e.t === 'collapse' || e.t === 'burnout') for (const n of [a, b]) n.nav.invalidate({ x: e.p.x - 1, y: 0, z: e.p.z - 1 }, { x: e.p.x + 1, y: 0, z: e.p.z + 1 }); }
       if (i % 240 === 239) { g.wizards.forEach((w, k) => { const d = Math.hypot(w.pos.x - last[k].x, w.pos.z - last[k].z); walked += d; if (w.alive && d < 0.6) idle++; last[k] = { ...w.pos }; }); }
     }
     const ms = (performance.now() - t0) / (120 * 100), ok = g.wizards.every((w) => Number.isFinite(w.pos.x + w.pos.y + w.pos.z + w.hp));
-    return [ok && kills >= 3 && idle < 14 && ms < 2, `${kills} kills in 100 s, score ${g.wizards.map((w) => w.score).join('-')}, ${broke} broken, ${fires} ignitions, idle ${idle}/100, ${ms.toFixed(2)} ms per tick, worst ${worst.toFixed(0)} ms`];
+    return [ok && kills >= 3 && idle < 14 && ms < 2, `${kills} kills in 100 s (blue ${by[0]}, red ${by[1]}), ${resets} matches finished, ${broke} broken, ${fires} ignitions, idle ${idle}/100, ${ms.toFixed(2)} ms per tick, worst ${worst.toFixed(0)} ms at ${worstAt}, ${slow} over 8 ms`];
   },
   'a new match rebuilds the village'() {
     const { g, tick } = setup('red');

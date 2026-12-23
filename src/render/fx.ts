@@ -219,7 +219,7 @@ export class FX {
       if (Math.random() < tickDt * 4) P.spawn('ember', f.p.x, f.p.y + 0.2, f.p.z, (Math.random() - 0.5) * 2, 2, (Math.random() - 0.5) * 2);
       lights.push({ p: new THREE.Vector3(f.p.x, f.p.y + 0.7, f.p.z), c: FIRE, i: 8 * k, r: 8 });
     }
-    for (const d of g.debris.list) if (d.heat > 0.35 && Math.random() < tickDt * 9 * d.size) P.spawn('flame', d.pos.x, d.pos.y + 0.1, d.pos.z, 0, 0.5, 0, { size: 0.65 * Math.min(1, d.size) });
+    for (const d of g.debris.list) if (d.heat > 0.35 && matOf(d.el.def.mat).flam > 0 && Math.random() < tickDt * 9 * d.size) P.spawn('flame', d.pos.x, d.pos.y + 0.1, d.pos.z, 0, 0.5, 0, { size: 0.65 * Math.min(1, d.size) });
     for (const w of g.wizards) {
       if (!w.alive) continue;
       if (w.burn > 0.1 && Math.random() < tickDt * 34) P.spawn('flame', w.pos.x + (Math.random() - 0.5) * 0.5, w.pos.y + 0.3 + Math.random() * 1.1, w.pos.z + (Math.random() - 0.5) * 0.5, w.vel.x * 0.4, 1, w.vel.z * 0.4, { size: 0.7 });

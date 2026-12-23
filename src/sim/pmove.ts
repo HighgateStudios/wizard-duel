@@ -53,9 +53,14 @@ export function pmove(w: BrushWorld, s: MoveState, cmd: InputCmd, dt: number): M
     walking = t.normal.y >= MOVE.walkNormal;
     if (walking) res.groundOwner = t.brush?.owner ?? null;
   };
+  /** Touching down. The ground stops the fall; otherwise the slope rule below would turn it into a bounce or a free boost. */
+  const touchDown = (was: boolean) => {
+    if (!walking || was) return;
+    res.landed = Math.max(0.01, res.landed, -v.y);
+    if (dot(v, groundN!) < 0) clipVel(v, groundN!, 1);
+  };
   ground();
-  const fallSpeed = -v.y;
-  if (walking && !s.onGround) res.landed = Math.max(0.01, fallSpeed);
+  touchDown(s.onGround);
 
   // Jump: must be released between jumps, but may be pressed in the air to fire on landing.
   if (walking && cmd.jump && !s.jumpHeld) {
@@ -109,7 +114,9 @@ export function pmove(w: BrushWorld, s: MoveState, cmd: InputCmd, dt: number): M
     res.stepped = stepSlide(true);
   }
 
+  const before = walking;
   ground();
+  touchDown(before || s.onGround);
   s.onGround = walking;
   s.pos.x = p.x; s.pos.y = p.y - H.y; s.pos.z = p.z;
   return res;
