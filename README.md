@@ -20,6 +20,29 @@ On a new Ubuntu machine, install Docker first (this is the only step that needs 
 sudo bash scripts/host-setup.sh
 ```
 
+## Playing
+
+Pick the blue (water) or red (fire) wizard. A bot plays the other. First to 7 wins, then the village
+rebuilds itself.
+
+| Key | Action |
+| --- | --- |
+| `W A S D`, mouse | Move, look (click to capture the mouse) |
+| `Shift` | Sprint |
+| `Space` | Jump. Hold it to hop as soon as you land |
+| Left button | Main spell: water bolt, or fireball |
+| Right button | Second spell: tidal wave (42 mana), or flame stream |
+| `P` | Switch between the smooth and the pixelated render mode |
+| `M`, `-` `+`, `F3`, `Esc` | Sound, mouse speed, statistics, pause |
+
+Strafe jumping works as in Quake 3: jump, hold `W` with `A` or `D`, and turn the view smoothly toward
+that side. Sprint speed is 9 m/s, and good jumps reach about 15 to 20. The number under the crosshair
+turns gold when you are faster than a sprint.
+
+Fire spreads through thatch, wood, and cloth, and burnt structures give way. Water puts it out and
+throws loose pieces around. Wet things resist fire for a while, and fire and water spells cancel in
+the air.
+
 ## Everyday commands
 
 | Command | What it does |
@@ -30,6 +53,9 @@ sudo bash scripts/host-setup.sh
 | `./wd shot ...` | Take screenshots (below) |
 | `./wd check` | Type-check |
 | `./wd test` | Run the simulation tests in headless Chromium |
+| `./wd test wall` | Run only the tests whose name contains "wall" |
+| `./wd e2e [url]` | Play the real page with clicks and keys, as both wizards |
+| `./wd checkasset house_a` | Check an asset against the budgets and physics rules |
 | `./wd smoke` | Check the toolchain: Blender, glTF-Transform, Three.js, screenshots |
 | `./wd sh` / `./wd run <cmd>` | Shell or one command inside the container |
 
@@ -45,6 +71,19 @@ All project tools live in the container. Nothing but Docker and git is needed on
 ./wd shot --size 1600x900 --cam 0,2,10,0,0 --snap front --key KeyW:500 --snap walked
 ```
 
+The game has a scripted mode for this: `/?shot=1` holds time still until you `--step` it.
+
+```bash
+./wd shot --url '/?shot=1&wizard=red&bot=0' --step 0.5 \
+  --eval '__wd.put(1,-6,0,-3, -11,2,-10)' --eval '__wd.input({fire1:true})' --step 0.6 --snap boom
+```
+
+| URL | Shows |
+| --- | --- |
+| `/?shot=1&wizard=red&bot=0&hud=0&pixel=1` | The game, scripted, without bot or HUD, in pixel mode |
+| `/?shot=1&only=house_a,barrel` | Only those assets, on open ground |
+| `/viewer.html?asset=house_a&yaw=0.6` | One asset under game lighting (options are listed in `src/viewer.ts`) |
+
 Run `./wd shot --help` for every option. It exits with an error if an image is blank or the page
 throws.
 
@@ -53,3 +92,22 @@ throws.
 Headless Chromium renders with SwiftShader (software) by default. If Docker has the NVIDIA runtime
 registered, `./wd` adds `compose.gpu.yaml` and Chromium uses the GPU instead. That GPU path has not
 been tested yet. It only affects screenshots: players always render on their own machine.
+
+## How it fits together
+
+| Folder | Contents |
+| --- | --- |
+| `assets/models/` | One Blender Python script per model. `assets/lib/` has the shared kits |
+| `assets/textures/` | Texture painting code |
+| `public/` | Built models and textures. They are committed, so a fresh clone runs without a rebuild |
+| `src/sim/` | The whole game as plain data and rules: movement, spells, destruction, fire, bot. No rendering |
+| `src/render/`, `src/audio/`, `src/ui/` | Draw, play, and label what the simulation reports |
+| `src/world/` | Asset loading and the village layout |
+
+**Adding a networked opponent.** `Game.step(cmds)` takes one `InputCmd` per wizard for each 1/120 s
+tick and never asks where it came from. Today `src/main.ts` fills one from the keyboard and one from
+`Bot.update()`. A Phoenix channel can replace the bot's command, or overwrite that wizard's
+`WizardState` (plain numbers and booleans) with what the server says. `Game.drain()` returns the
+events (casts, hits, breaks, fires) that rendering and sound react to.
+
+The art rules, budgets, and naming are in [CLAUDE.md](CLAUDE.md).

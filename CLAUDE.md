@@ -26,6 +26,7 @@
 - `public/`  generated GLBs and textures (committed, so a fresh clone runs)
 - `src/`     game code
 - `scripts/` screenshot tool, tests, host setup
+- `src/sim/` never imports rendering code: wizard state and input stay plain data so a server can drive them
 
 # Art rules
 

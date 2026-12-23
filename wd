@@ -27,6 +27,7 @@ case "$cmd" in
   run)    run "$@" ;;
   assets) run npm run --silent assets -- "$@" ;;
   shot)   run node scripts/shot.mjs "$@" ;;
+  e2e)    run node scripts/e2e.mjs "$@" ;;
   smoke)  run bash scripts/smoke/run.sh ;;
   test)   run npm test --silent -- "$@" ;;
   check)  run npm run --silent check ;;
@@ -42,6 +43,7 @@ usage: ./wd <command>
   shot ...         take screenshots (./wd shot --help)
   smoke            run the environment smoke tests
   check            type-check the code
+  e2e [url]        play the real page with clicks and keys
   checkasset <name..>  check assets against the budgets and physics rules in CLAUDE.md
   test             run the simulation tests in headless Chromium
   sh               open a shell in the container
