@@ -173,3 +173,9 @@ in front of this server: it only needs to create matches and hand out their code
 
 House rules: no downloaded or paid assets, and no accounts, API keys, or secrets of any kind. Models come from the
 Blender scripts, textures and sounds from code. The art rules, budgets, and naming are in [CLAUDE.md](CLAUDE.md).
+
+## License
+
+[MIT](LICENSE). It covers the code and everything generated from it: models, textures, and sounds. By sending a change you
+agree to publish it under the same license. The libraries the game uses (Three.js, Rapier, ws) are installed
+separately and keep their own licenses.
