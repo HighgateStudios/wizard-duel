@@ -57,6 +57,9 @@ the air.
 | `./wd run node scripts/audiotest.mjs` | Check every synthesized sound, and write `shots/audio/duel.wav` to listen to |
 | `./wd e2e [url]` | Play the real page with clicks and keys, as both wizards |
 | `./wd checkasset house_a` | Check an asset against the budgets and physics rules |
+| `./wd run bash scripts/gallery.sh` | Take the 36 pictures used to review the whole game, into `shots/gallery/` |
+| `./wd run node scripts/perf.mjs` | Time a frame without drawing, and count draw calls and triangles |
+| `./wd run node scripts/balance.mjs` | Bot against bot over several seeds, to compare the two wizards |
 | `./wd smoke` | Check the toolchain: Blender, glTF-Transform, Three.js, screenshots |
 | `./wd sh` / `./wd run <cmd>` | Shell or one command inside the container |
 

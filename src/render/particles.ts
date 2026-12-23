@@ -52,11 +52,11 @@ export class Particles {
     this.aPos = at('iPos', 4); this.aCol = at('iCol', 4); this.aMisc = at('iMisc', 4); this.aVel = at('iVel', 4);
     g.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { tex: { value: sprites }, uTime: shared.uTime },
+      uniforms: { tex: { value: sprites }, uTime: shared.uTime, uNoise: shared.uNoise },
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
       vertexShader: `
         attribute vec4 iPos, iCol, iMisc, iVel; // pos+size, premultiplied-ready color, (rot, sprite, additive, flat), velocity+stretch
-        varying vec2 vUv; varying vec4 vCol; varying float vAdd, vFire, vFade; varying vec3 vRay;
+        varying vec2 vUv; varying vec3 vQ; varying vec4 vCol; varying float vAdd, vFire, vFade; varying vec3 vRay;
         void main(){
           float near = 0.0; vec3 shade = vec3(1.0);
           float c = cos(iMisc.x), s = sin(iMisc.x);
@@ -74,7 +74,7 @@ export class Particles {
           }
           vec2 cell = vec2(mod(iMisc.y, 4.0), floor(iMisc.y / 4.0));
           vUv = (cell + vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5) * 0.985 + 0.0075) / 4.0; vUv.y = 1.0 - vUv.y;
-          vCol = vec4(iCol.rgb * shade, iCol.a); vAdd = iMisc.z; vFire = iMisc.w < -1.5 ? 1.0 : 0.0; vRay = wp - cameraPosition;
+          vCol = vec4(iCol.rgb * shade, iCol.a); vAdd = iMisc.z; vQ = vec3(q, iVel.w); vFire = iMisc.w < -1.5 ? 1.0 : 0.0; vRay = wp - cameraPosition;
           vFade = smoothstep(0.25 + iPos.w * 0.5, 1.0 + iPos.w * 2.4, distance(iPos.xyz, cameraPosition)); // big puffs thin out before they fill the screen
           vec4 vp = viewMatrix * vec4(wp, 1.0);
           gl_Position = projectionMatrix * vp;
@@ -82,10 +82,15 @@ export class Particles {
           if (near > 0.0) { vec4 k = projectionMatrix * vec4(vp.xy, min(vp.z + near, -0.1), 1.0); gl_Position.z = k.z / k.w * gl_Position.w; }
         }`,
       fragmentShader: `
-        uniform sampler2D tex; varying vec2 vUv; varying vec4 vCol; varying float vAdd, vFire, vFade; varying vec3 vRay;
+        uniform sampler2D tex, uNoise; uniform float uTime; varying vec2 vUv; varying vec3 vQ; varying vec4 vCol; varying float vAdd, vFire, vFade; varying vec3 vRay;
         ${FOG_FN}
         void main(){
-          vec4 t = texture2D(tex, vUv);
+          vec2 uv = vUv;
+          if (vFire > 0.5) { // tongues ripple upward, more toward the tip
+            float h = clamp(vQ.y * 0.5 + 0.5, 0.0, 1.0), n = texture2D(uNoise, vec2(vQ.x * 0.16 + vQ.z * 0.37, vQ.y * 0.13 - uTime * 0.75 + vQ.z)).r - 0.5;
+            uv += vec2(n * 0.115 * h, n * 0.03 * h) * smoothstep(1.0, 0.75, abs(vQ.x));
+          }
+          vec4 t = texture2D(tex, uv);
           float a = t.a * vCol.a * vFade;
           if (a < 0.004) discard;
           vec3 c = vCol.rgb * t.rgb;
@@ -164,7 +169,7 @@ export class Particles {
       P[o] = f[b]; P[o + 1] = f[b + 1]; P[o + 2] = f[b + 2]; P[o + 3] = sz * f[b + 8] * 0.5;
       C[o] = (A[0] + (B[0] - A[0]) * cf) * f[b + 11] * lit; C[o + 1] = (A[1] + (B[1] - A[1]) * cf) * f[b + 12] * lit; C[o + 2] = (A[2] + (B[2] - A[2]) * cf) * f[b + 13] * lit; C[o + 3] = al * f[b + 14];
       M[o] = f[b + 9]; M[o + 1] = this.sprite[i]; M[o + 2] = k.add; M[o + 3] = k.flat ? 1 : k.lit ? -1 : k.fire ? -2 : 0;
-      V[o] = f[b + 3]; V[o + 1] = f[b + 4]; V[o + 2] = f[b + 5]; V[o + 3] = k.stretch ?? 0;
+      V[o] = f[b + 3]; V[o + 1] = f[b + 4]; V[o + 2] = f[b + 5]; V[o + 3] = k.fire ? -f[b + 15] * 0.01 : k.stretch ?? 0; // stretch, or for fire a random phase
     }
     for (const a of [this.aPos, this.aCol, this.aMisc, this.aVel]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
     this.geo.instanceCount = n;

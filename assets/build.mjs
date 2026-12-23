@@ -32,7 +32,7 @@ if (texJobs.length) process.stdout.write(await run('python3', ['assets/textures/
 async function buildModel(name) {
   const raw = `${cache}/${name}.glb`, opt = `${out}/${name}.glb`, tmp = `${cache}/${name}.opt.glb`;
   const log = await run('blender', ['-b', '--factory-startup', '--python-use-system-env', '--python-exit-code', '1', '-P', `assets/models/${name}.py`, '--', raw],
-    { PYTHONPATH: resolve(root, 'assets/lib'), BLENDER_USER_RESOURCES: '/tmp/blender' });
+    { PYTHONPATH: resolve(root, 'assets/lib'), BLENDER_USER_RESOURCES: '/tmp/blender', PYTHONHASHSEED: '0' });
   const m = log.match(/WDKIT .* objects=(\d+) tris=(\d+)/);
   if (!m) throw new Error(`${name}: the script finished without exporting\n${log.slice(-2000)}`);
   // Keep nodes separate and named: the game reads them. Keep UVs and colors: materials are bound at runtime.
