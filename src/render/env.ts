@@ -17,8 +17,8 @@ export class Environment {
     s.shadow.camera.right = s.shadow.camera.top = SHADOW_HALF;
     s.shadow.camera.near = 1;
     s.shadow.camera.far = 130;
-    s.shadow.bias = -0.0004;
-    s.shadow.normalBias = 0.045;
+    s.shadow.bias = -0.0003;
+    s.shadow.normalBias = 0.034;
     s.shadow.radius = 2.5;
     scene.add(s, s.target, this.hemi);
     scene.fog = new THREE.FogExp2(FOG.color.getHex(), 0.01); // only switches fog on; the shader has its own formula

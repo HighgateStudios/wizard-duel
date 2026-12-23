@@ -11,8 +11,8 @@ interface Kind {
   drag?: number; grav?: number; turb?: number; spin?: number; stretch?: number; flat?: boolean; lit?: boolean; bounce?: boolean; fire?: boolean;
 }
 export const KINDS = {
-  flame:   { sprite: 0, count: 4, fire: true, life: [0.45, 0.9], size: [0.6, 1.2, 0.3], color: [[1.75, 1.0, 0.27], [1.6, 0.58, 0.08], [1.15, 0.24, 0.03], [0.40, 0.06, 0.03]], alpha: [0.9, 0.95, 0], add: 0.22, drag: 1.4, grav: -3.4, turb: 2.2, spin: 0.5 },
-  jet:     { sprite: 0, count: 4, fire: true, life: [0.34, 0.52], size: [0.16, 0.9, 1.25], color: [[3.2, 2.2, 1.0], [2.5, 0.95, 0.12], [1.4, 0.24, 0.03], [0.3, 0.05, 0.03]], alpha: [0.8, 0.8, 0], add: 0.38, drag: 1.1, grav: -2.2, turb: 1.4, spin: 3 },
+  flame:   { sprite: 0, count: 4, fire: true, life: [0.45, 0.9], size: [0.6, 1.2, 0.3], color: [[1.75, 1.0, 0.27], [1.6, 0.58, 0.08], [1.15, 0.24, 0.03], [0.40, 0.06, 0.03]], alpha: [1, 1, 0], add: 0.08, drag: 1.4, grav: -3.4, turb: 2.2, spin: 0.5 },
+  jet:     { sprite: 0, count: 4, fire: true, life: [0.34, 0.52], size: [0.16, 0.9, 1.25], color: [[3.2, 2.2, 1.0], [2.5, 0.95, 0.12], [1.4, 0.24, 0.03], [0.3, 0.05, 0.03]], alpha: [0.95, 1, 0], add: 0.22, drag: 1.1, grav: -2.2, turb: 1.4, spin: 3 },
   smoke:   { sprite: 4, count: 3, life: [1.8, 3.6], size: [0.5, 1.5, 2.6], color: [[0.20, 0.17, 0.16], [0.24, 0.22, 0.22], [0.36, 0.36, 0.38]], alpha: [0, 0.52, 0], add: 0, drag: 0.7, grav: -1.5, turb: 0.9, spin: 0.5, lit: true },
   steam:   { sprite: 4, count: 3, life: [0.9, 2.0], size: [0.35, 1.45, 2.3], color: [[0.60, 0.64, 0.69], [0.56, 0.61, 0.67], [0.52, 0.57, 0.64]], alpha: [0.70, 0.46, 0], add: 0.04, drag: 1.7, grav: -2.6, turb: 1.4, spin: 0.7, lit: true },
   mist:    { sprite: 4, count: 3, life: [0.4, 0.9], size: [0.3, 0.8, 1.3], color: [[0.42, 0.70, 0.98], [0.50, 0.74, 0.95]], alpha: [0.42, 0.26, 0], add: 0.1, drag: 2.2, grav: 1.0, turb: 0.5, spin: 0.6, lit: true },
@@ -69,7 +69,7 @@ export class Particles {
               vec3 view = normalize(cameraPosition - iPos.xyz), v = iVel.xyz - view * dot(iVel.xyz, view);
               float L = length(v); vec3 ax = L > 0.01 ? v / L : up, sd = normalize(cross(ax, view));
               wp = iPos.xyz + sd * q.x * iPos.w + ax * q.y * (iPos.w + L * iVel.w);
-            } else { vec2 r = vec2(q.x * c - q.y * s, q.x * s + q.y * c); wp = iPos.xyz + (right * r.x + up * r.y) * iPos.w; near = iPos.w * 0.6;
+            } else { vec2 r = vec2(q.x * c - q.y * s, q.x * s + q.y * c); wp = iPos.xyz + (right * r.x + up * r.y) * iPos.w; near = iPos.w * (iMisc.w < -1.5 ? 1.15 : 0.6);
               if (iMisc.w < -0.5 && iMisc.w > -1.5) shade = mix(vec3(0.60, 0.64, 0.74), vec3(1.22, 1.16, 1.06), clamp(r.y * 0.42 + r.x * 0.12 + 0.55, 0.0, 1.0)); }
           }
           vec2 cell = vec2(mod(iMisc.y, 4.0), floor(iMisc.y / 4.0));
@@ -92,6 +92,10 @@ export class Particles {
           }
           vec4 t = texture2D(tex, uv);
           float a = t.a * vCol.a * vFade;
+          if (vFire > 0.5) { // burns away from the rim inward, so it never turns into a pale film over the sky
+            float cut = (1.0 - vCol.a) * 1.25;
+            a = t.a * smoothstep(cut - 0.02, cut + 0.16, 0.12 + t.r * 0.9 + (texture2D(uNoise, vQ.xy * 0.21 + vQ.z).r - 0.5) * 0.5 * (1.0 - vCol.a)) * vFade;
+          }
           if (a < 0.004) discard;
           vec3 c = vCol.rgb * t.rgb;
           if (vFire > 0.5) c = vCol.rgb * mix(vec3(0.62, 0.17, 0.05), vec3(1.05, 1.12, 1.35), smoothstep(0.28, 1.0, t.r)); // red rim, hot core

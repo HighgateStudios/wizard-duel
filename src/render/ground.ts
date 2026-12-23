@@ -40,17 +40,20 @@ export class Ground {
           if (all(greaterThan(luv, vec2(0.0))) && all(lessThan(luv, vec2(1.0)))) gLive = texture2D(tLive, luv);
           float rag = texture2D(uNoise, vW.xz * 1.9).r * 0.45 + gn2.r * 0.55;
           float sc = smoothstep(0.10 + rag * 0.72, 0.34 + rag * 0.72, gLive.r * 1.08);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.028, 0.022, 0.020) * (0.6 + 1.6 * gn2.b), sc * 0.9);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.50, 0.42), smoothstep(0.0, 0.30, gLive.r)); // singed edge
+          vec3 ash = mix(vec3(0.010, 0.008, 0.008), vec3(0.17, 0.16, 0.16), smoothstep(0.60, 0.86, texture2D(uNoise, vW.xz * 0.83).b) * 0.55);
+          diffuseColor.rgb = mix(diffuseColor.rgb, ash, sc * 0.97);
           wdWet = smoothstep(0.05 + rag * 0.62, 0.22 + rag * 0.62, gLive.g);
-          diffuseColor.rgb *= mix(1.0, 0.46, wdWet);
+          wdPool = mix(0.10, 1.0, smoothstep(0.50, 0.62, gn.b * 0.45 + gn2.r * 0.55)); // puddles with damp ground between
+          diffuseColor.rgb *= mix(1.0, 0.42, wdWet);
           float crawlG = texture2D(uNoise, vW.xz * 0.9 + vec2(uTime * 0.02, -uTime * 0.03)).a;
           wdHeat = gLive.b * (0.25 + smoothstep(0.6, 0.95, crawlG)) * (1.0 - wdWet);`)
         .replace('#include <normal_fragment_maps>', `
           vec3 nG = texture2D(normalMap, vNormalMapUv).xyz, nD = texture2D(tDirtN, vNormalMapUv).xyz, nC = texture2D(tCobN, vNormalMapUv).xyz;
           vec3 mapN = mix(mix(nG, nD, gW.x), nC, gW.y) * 2.0 - 1.0;
-          mapN.xy *= mix(1.0, 0.18, wdWet * smoothstep(0.35, 0.9, gLive.g));
+          mapN.xy *= mix(1.0, 0.12, wdWet * wdPool);
           normal = normalize(tbn * mapN);`)
-        .replace('roughnessFactor = mix(roughnessFactor, 0.16, wdWet);', 'roughnessFactor = mix(roughnessFactor, 0.10, wdWet);');
+        .replace('roughnessFactor = mix(roughnessFactor, 0.16, wdWet);', 'roughnessFactor = mix(roughnessFactor, mix(0.42, 0.08, wdPool), wdWet);');
       // The stock color step would tint by the weights, so drop it; patchState's own block only acts on vState, which stays zero.
       s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '');
     }, '-ground');
@@ -66,11 +69,14 @@ export class Ground {
   }
 
   /** Stain the ground. ch: 0 scorch, 1 wet, 2 embers. amount 0..1. */
-  stamp(x: number, z: number, r: number, ch: 0 | 1 | 2, amount: number) {
+  stamp(x: number, z: number, r: number, ch: 0 | 1 | 2, amount: number, rays = false) {
+    const ph = Math.random() * 6.28;
     const k = RES / (this.half * 2), cx = (x + this.half) * k, cz = (z + this.half) * k, R = r * k;
     for (let j = Math.max(0, Math.floor(cz - R)); j <= Math.min(RES - 1, Math.ceil(cz + R)); j++)
       for (let i = Math.max(0, Math.floor(cx - R)); i <= Math.min(RES - 1, Math.ceil(cx + R)); i++) {
-        const d = Math.hypot(i + 0.5 - cx, j + 0.5 - cz) / R;
+        const dx = i + 0.5 - cx, dz = j + 0.5 - cz;
+        let d = Math.hypot(dx, dz) / R;
+        if (ch === 0 && rays) { const th = Math.atan2(dz, dx); d /= 0.60 + 0.40 * Math.abs(Math.sin(th * 3.5 + ph) * Math.sin(th * 2.3 + ph * 2.7)) ** 0.6; } // blown outward in streaks
         if (d >= 1) continue;
         const o = (j * RES + i) * 4, a = amount * (1 - d * d) * 255;
         this.data[o + ch] = Math.min(255, Math.max(this.data[o + ch], this.data[o + ch] * 0.6 + a));

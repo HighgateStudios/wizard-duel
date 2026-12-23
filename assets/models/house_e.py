@@ -2,6 +2,7 @@
 import functools
 import math
 
+import homekit as home
 import housekit2 as k2
 from housekit import Wall
 from mathutils import Vector
@@ -177,6 +178,8 @@ for i in range(7):
     f = (i + 0.7) / 7.6
     s.detail(lad, hull_bm(box_points((0.06, 0.56, 0.07))), "timber", at=(1.29 - 0.67 * f, 1.35, 0.12 + 2.67 * f), grain="y")
 
+home.bed(s, 1.35, -1.38, 0.12, 180, blanket="#b8503c")
+home.table(s, -1.05, -1.15, 0.12, 0)
 lean = k2.wonk(0, XB - XU, zr, flare=0.045, sag=0.18, lean=(0.012, -0.045), twist=3.0)
 def turn(p):
     q = lean(p)

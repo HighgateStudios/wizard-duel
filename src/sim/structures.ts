@@ -348,6 +348,7 @@ export class StructureWorld {
       e.state = 1;
       for (const c of e.cells) { c.hull ??= placeHull((e.def.cells[c.idx].shape ??= hullShape(e.def.cells[c.idx].hull)), e.st.yaw, e.st.at); c.alive = true; }
     }
+    for (const o of e.near) if (o.state !== 2 && near(o.hull, e.hull, 0.1)) this.heat(o, 0.45);
     this.emit({ t: 'burnout', p: { ...e.center }, mat: e.def.mat, size: len(sub(e.hull.max, e.hull.min)) });
     for (const c of e.cells) if (c.alive) this.drop(e, c, v3(this.rng.range(-0.8, 0.8), 0, this.rng.range(-0.8, 0.8)), this.rng.next() < 0.62);
     e.state = 2;

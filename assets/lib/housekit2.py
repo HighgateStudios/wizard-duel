@@ -3,6 +3,7 @@ still fits the budget: window trim and braces are details, and sills merge into 
 import math
 
 import bmesh
+from homekit import lamp_glass
 from mathutils import Matrix, Vector
 
 from housekit import PANEL, Wall
@@ -110,7 +111,7 @@ def lantern(s, el, at):
     """Warm lamp hanging under `at`."""
     x, y, z = at
     s.detail(el, tube_bm([(x, y, z), (x, y, z - 0.24)], 0.02, 4), "iron")
-    s.detail(el, hull_bm(box_points((0.21, 0.21, 0.27), (0.8, 0.8))), "glow", at=(x, y, z - 0.4), tint="#ffb648")
+    lamp_glass(s, el, (x, y, z - 0.4))
     s.detail(el, hull_bm(box_points((0.29, 0.29, 0.05))), "iron", at=(x, y, z - 0.55))
     s.detail(el, hull_bm(box_points((0.31, 0.31, 0.09), (0.5, 0.5))), "iron", at=(x, y, z - 0.24))
 

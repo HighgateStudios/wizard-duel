@@ -125,7 +125,7 @@ function advance(dt: number) {
     }
     for (const e of game.drain()) {
       fx.event(e, camera.position); hud.event(e, me, game); sfx.event(e, me, game);
-      if (e.t === 'hurt') { if (e.who === me) hurtFx = Math.min(1, hurtFx + 0.12 + e.amount * 0.02); rigs[game.wizards[e.who].kind].hit(); }
+      if (e.t === 'hurt') { if (e.who === me) hurtFx = Math.min(1, hurtFx + 0.12 + e.amount * 0.02); rigs[game.wizards[e.who].kind].hit(e.kind === 'burn' ? 0 : e.kind === 'flame' ? 0.2 : 1); }
       if (e.t === 'land' && e.who === me) { dip = Math.min(0.16, e.speed * 0.016); vms[game.wizards[me].kind].landed(e.speed); }
       if (e.t === 'respawn' && e.who === me) { cmd.yaw = game.wizards[me].yaw; cmd.pitch = 0; }
       if (e.t === 'break' || e.t === 'collapse' || e.t === 'burnout') bot.nav.invalidate({ x: e.p.x - e.size / 2, y: 0, z: e.p.z - e.size / 2 }, { x: e.p.x + e.size / 2, y: 0, z: e.p.z + e.size / 2 });

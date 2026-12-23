@@ -11,6 +11,7 @@ tint is fixed, and the border disappears.
 import math
 
 import bmesh
+from homekit import lamp_glass
 from mathutils import Matrix, Vector
 
 from wdkit import CELLS, GRAINED, Piece, Structure, blob_bm, box_points, hull_bm, lathe_bm, lin, loops_near_border, tube_bm, xform
@@ -244,7 +245,7 @@ class Fort(Structure):
     def lantern(self, el, at, k=1.0):
         x, y, z = at
         self.detail(el, tube_bm([(x, y, z + 0.40 * k), (x, y, z + 0.14 * k)], 0.02, 4), "iron")
-        self.detail(el, hull_bm(box_points((0.21 * k, 0.21 * k, 0.28 * k), (0.8, 0.8))), "glow", at=at, tint=LAMP)
+        lamp_glass(self, el, at, 0.21, 0.28, k)
         self.detail(el, hull_bm(box_points((0.30 * k, 0.30 * k, 0.06 * k))), "iron", at=(x, y, z - 0.16 * k))
         self.detail(el, hull_bm(box_points((0.32 * k, 0.32 * k, 0.12 * k), (0.35, 0.35))), "iron", at=(x, y, z + 0.18 * k))
 

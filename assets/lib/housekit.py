@@ -149,7 +149,7 @@ def gable_roof(s, x0, x1, y0, y1, z, rise, over=0.6, gable=0.45, nx=3, ny=2, mat
     for x in (x0, x1):  # gable ends
         sg = 1 if x == x1 else -1
         for d in (-1, 1):
-            zb, t = z + 0.08, PANEL / 2
+            zb, t = z - 0.10, PANEL / 2  # down into the tie beam, so no slit of sky shows
             pts = [Vector((x + o, ym + d * y, zz)) for o in (-t, t) for y, zz in ((0.1, zb), (half - 0.15, zb), (0.1, zr - 0.22))]
             s.hull(pts, "plaster", tint=plaster, bev=0.0, cells=5, uv="kit")
         s.beam((x + sg * 0.03, ym, z), (x + sg * 0.03, ym, zr - 0.12), 0.26, depth=0.24)

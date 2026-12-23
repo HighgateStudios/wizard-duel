@@ -24,7 +24,7 @@ const rows: Row[] = [
   ['tower', 30.5, WALL_Z], ['tower', -30.5, WALL_Z],
   ['stairs', 13, WALL_Z + 1.92], ['stairs', -13, WALL_Z + 1.92, 180],
   // ---- field walls on the other sides
-  ...run('fieldwall', -27, 34, 4, (z) => [EDGE, z, 90]), ...run('fieldwall', -27, 34, 4, (z) => [-EDGE, z, 90]),
+  ...run('fieldwall', -30.3, 33.8, 4, (z) => [EDGE, z, 90]), ...run('fieldwall', -30.3, 33.8, 4, (z) => [-EDGE, z, 90]), // from beside the towers to the south wall
   ...run('fieldwall', -34, 34, 4, (x) => [x, EDGE, 0]),
 
   // ---- houses around the square

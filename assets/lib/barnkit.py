@@ -2,6 +2,7 @@
 import math
 
 import bmesh
+from homekit import lamp_glass
 from mathutils import Matrix, Vector
 
 from wdkit import bevel, box_points, hull_bm, lathe_bm, tube_bm, xform
@@ -121,7 +122,7 @@ def lantern(s, el, at, drop=0.24, k=1.0):
     """Hanging lamp below `at`."""
     x, y, z = at
     s.detail(el, tube_bm([(x, y, z), (x, y, z - drop)], 0.016, 4), "iron")
-    s.detail(el, bx((0.19 * k, 0.19 * k, 0.25 * k), (0.8, 0.8)), "glow", at=(x, y, z - drop - 0.14 * k), tint=LAMP)
+    lamp_glass(s, el, (x, y, z - drop - 0.14 * k), 0.19, 0.25, k)
     for zz, w in ((z - drop, 0.27), (z - drop - 0.28 * k, 0.25)):
         s.detail(el, bx((w * k, w * k, 0.05)), "iron", at=(x, y, zz))
     for sx in (-1, 1):

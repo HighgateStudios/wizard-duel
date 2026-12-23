@@ -21,7 +21,7 @@ export class WizardRig {
   private sk = [new Swing(120, 11), new Swing(85, 9), new Swing(60, 7)]; private skr = [new Swing(120, 11), new Swing(85, 9), new Swing(60, 7)];
   private hat = [new Swing(150, 13), new Swing(110, 9), new Swing(80, 6)]; private beard = [new Swing(110, 10), new Swing(80, 8)];
   private rest = new Map<THREE.Object3D, THREE.Vector3>();
-  private hatV = new THREE.Vector3(); private hatOff = new THREE.Vector3(); private t = 0;
+  private hatV = new THREE.Vector3(); private hatSpin = new THREE.Vector3(); private hatHome: THREE.Object3D | null = null; private t = 0;
 
   constructor(kind: 'blue' | 'red', lib: AssetLib, mats: Materials) {
     const model = lib.models.get(`wizard_${kind}`) ?? lib.models.get('wizard_blue')!;
@@ -40,7 +40,7 @@ export class WizardRig {
     this.root.add(this.body);
   }
 
-  hit() { this.flash = 1; }
+  hit(k = 1) { this.flash = Math.max(this.flash, k); }
   private g(name: string) { return this.n.get(name) ?? this.body; }
 
   update(dt: number, w: WizardState, pos: THREE.Vector3, visible: boolean) {
@@ -60,7 +60,7 @@ export class WizardRig {
     const ph = this.phase, run = this.run, br = Math.sin(this.t * 1.9), stride = Math.sin(ph);
 
     // Death: knocked onto the back, then the body dissolves into its element
-    if (!w.alive) this.deadT = this.deadT < 0 ? 0 : this.deadT + dt; else if (this.deadT >= 0) { this.deadT = -1; this.hatOff.set(0, 0, 0); this.body.scale.setScalar(1); }
+    if (!w.alive) this.deadT = this.deadT < 0 ? 0 : this.deadT + dt; else if (this.deadT >= 0) { this.deadT = -1; this.hatBack(); this.body.scale.setScalar(1); }
     const dead = this.deadT >= 0, fall = dead ? ease(this.deadT / 0.55) : 0, dt2 = this.deadT;
 
     const hips = this.g('hips'), hr = this.rest.get(hips)!;
@@ -82,7 +82,7 @@ export class WizardRig {
       const flare = 1 + this.air * (0.05 + i * 0.06) + run * 0.02 * i;
       o.scale.set(flare, 1, flare);
     });
-    ['hat1', 'hat2', 'hat3'].forEach((n, i) => { const o = this.g(n); o.rotation.set(this.hat[i].to(-this.lean * (0.15 + i * 0.35) + Math.sin(ph * 2 - i) * 0.05 * run * (i + 0.4) - w.vel.y * 0.012 * i, dt), 0, THREE.MathUtils.clamp(turn * 0.02 * i, -0.3, 0.3)); });
+    ['hat1', 'hat2', 'hat3'].forEach((n, i) => { const o = this.g(n); if (this.hatHome && i === 0) return; o.rotation.set(this.hat[i].to(-this.lean * (0.15 + i * 0.35) + Math.sin(ph * 2 - i) * 0.05 * run * (i + 0.4) - w.vel.y * 0.012 * i, dt), 0, THREE.MathUtils.clamp(turn * 0.02 * i, -0.3, 0.3)); });
     ['beard1', 'beard2'].forEach((n, i) => { if (this.n.has(n)) this.g(n).rotation.x = this.beard[i].to(this.lean * 0.9 + w.pitch * 0.3 + Math.sin(ph * 2 - i) * 0.07 * run, dt); });
 
     // Arms. Negative x rotation swings forward. Shoulder + elbow = -PI/2 holds the staff upright.
@@ -108,18 +108,43 @@ export class WizardRig {
     this.g('arm_R').rotation.set(rs - this.lean * 0.6, 0, ro); this.g('fore_R').rotation.set(re, 0, 0);
     this.g('arm_L').rotation.set(ls, 0, lo); this.g('fore_L').rotation.set(le, 0, 0);
 
-    // The hat flies off
+    // The hat pops off, tumbles, and lands on its brim
     if (dead) {
-      const h = this.g('hat1'), r = this.rest.get(h)!;
-      if (dt2 < dt * 1.5) this.hatV.set((Math.random() - 0.5) * 1.5, 3.4, 1.6);
-      if (dt2 < 1.1) { this.hatV.y -= 6 * dt; this.hatOff.addScaledVector(this.hatV, dt); }
-      h.position.copy(r).add(this.hatOff); h.rotation.x += dt2 * 5;
-      this.body.scale.setScalar(Math.max(0.001, 1 - ease((dt2 - 1.5) / 0.8)));
-    } else { const h = this.g('hat1'); h.position.copy(this.rest.get(h)!); }
+      const h = this.g('hat1'), gone = Math.max(0.001, 1 - ease((dt2 - 1.5) / 0.8));
+      if (!this.hatHome && this.root.parent && h.parent) {
+        this.hatHome = h.parent;
+        this.root.updateMatrixWorld(true);
+        this.root.parent.attach(h);
+        this.hatV.set(-sy * -1.1 + (Math.random() - 0.5), 4.4, -cy * -1.1 + (Math.random() - 0.5));
+        this.hatSpin.set(-5.5, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+      }
+      if (this.hatHome) {
+        const floor = pos.y + 0.09;
+        this.hatV.y -= 15 * dt;
+        h.position.addScaledVector(this.hatV, dt);
+        h.rotation.x += this.hatSpin.x * dt; h.rotation.y += this.hatSpin.y * dt; h.rotation.z += this.hatSpin.z * dt;
+        if (h.position.y < floor) {
+          h.position.y = floor;
+          this.hatV.set(this.hatV.x * 0.4, this.hatV.y < -2 ? -this.hatV.y * 0.25 : 0, this.hatV.z * 0.4);
+          this.hatSpin.multiplyScalar(0.3);
+        }
+        if (h.position.y < floor + 0.12) { const up = 1 - Math.exp(-dt * 11); h.rotation.x -= Math.atan2(Math.sin(h.rotation.x), Math.cos(h.rotation.x)) * up; h.rotation.z -= Math.atan2(Math.sin(h.rotation.z), Math.cos(h.rotation.z)) * up; }
+        h.visible = visible;
+        h.scale.setScalar(gone);
+      }
+      this.body.scale.setScalar(gone);
+    }
 
     this.flash = Math.max(0, this.flash - dt * 6);
     for (const m of this.mats) (m.userData.uState.value as THREE.Vector4).set(w.burn > 0 ? 0.35 : dead ? 0.5 : 0, w.burn > 0 ? 0.6 : 0, w.wet * 0.8, this.flash * 0.8);
     if (visible) { this.root.updateMatrixWorld(true); this.g('staff_tip').getWorldPosition(this.tip); }
+  }
+  private hatBack() {
+    const h = this.g('hat1');
+    if (!this.hatHome) return;
+    this.hatHome.add(h);
+    this.hatHome = null;
+    h.position.copy(this.rest.get(h)!); h.rotation.set(0, 0, 0); h.scale.setScalar(1); h.visible = true;
   }
   get deadTime() { return this.deadT; }
 }

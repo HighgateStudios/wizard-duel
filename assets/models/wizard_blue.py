@@ -2,7 +2,7 @@
 import math
 
 import wizardkit as wk
-from mathutils import Vector
+from mathutils import Euler, Vector
 from wdkit import Model, blob_bm, box_points, hull_bm, lathe_bm, tube_bm
 
 m = Model(seed=21)
@@ -54,10 +54,11 @@ wk.ring(m, "hat1", 0.160, 1.785, 0.065, 0.018, c["trim"], S, flare=0.008)
 m.add("hat1", blob_bm(0.042, 1, (1, 0.6, 1)), "glow", c["glow"], at=(0, -0.185, 1.825))
 m.add("hat2", lathe_bm([(0.0, -0.03), (0.128, -0.01), (0.10, 0.12), (0.078, 0.23)], 10), "robe", c["robe"], at=(0, 0.03, 1.99), rot=(-16, 6, 0), uv="cyl", smooth=True)
 m.add("hat3", lathe_bm([(0.0, -0.03), (0.080, -0.01), (0.055, 0.11), (0.026, 0.24), (0.0, 0.27)], 8), "robe", c["mantle"], at=(-0.015, 0.09, 2.20), rot=(-58, 12, 0), uv="cyl", smooth=True)
-m.add("hat3", blob_bm(0.036, 1), "paint", c["trim"], at=(-0.055, 0.325, 2.335))
+tassel = Vector((-0.015, 0.09, 2.20)) + Euler([math.radians(a) for a in (-58, 12, 0)]).to_matrix() @ Vector((0, 0, 0.262))
+m.add("hat3", blob_bm(0.036, 1), "paint", c["trim"], at=tuple(tassel))
 
 # staff: the shaft curls into a breaking wave around an orb
-w = wk.shaft(m, c, tint="#b9d2dc", head=-0.12)
+w = wk.shaft(m, c, tint="#b9d2dc", head=0.10)
 tip = wk.STAFF_LEN - wk.GRIP - 0.10
 pts, rad = [], []
 for i in range(15):

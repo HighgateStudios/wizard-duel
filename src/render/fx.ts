@@ -96,7 +96,9 @@ export class FX {
       case 'collapse': this.chips(e.p, e.mat, 4, 2.5); this.dust(e.p, e.mat, 2 + e.size * 0.6, 0.8); break;
       case 'thud': if (e.size > 0.5) this.dust({ x: e.p.x, y: Math.max(0.15, e.p.y - 0.2), z: e.p.z }, e.mat === 'plaster' || e.mat === 'stone' ? e.mat : 'ground', Math.min(5, 1 + e.size * 1.5), Math.min(1.1, 0.45 + e.size * 0.3)); if (e.speed > 6) { this.chips(e.p, e.mat, 4, 2.5); this.shake = Math.max(this.shake, 0.25 * e.size * near(e.p)); } break;
       case 'ignite': P.burst('flame', 7, e.p, 1.6, { up: 2, r: 0.5, size: 1.1 }); P.burst('ember', 8, e.p, 2.5, { up: 3 }); this.flash(e.p, FIRE, 14, 0.3); break;
-      case 'burnout': P.burst('ember', 16, e.p, 2.6, { up: 3, r: 0.6 }); P.burst('ash', 12, e.p, 1.5, { up: 1, r: 0.7 }); P.burst('smoke', 4, e.p, 0.8, { r: 0.6 }); break;
+      case 'burnout': P.burst('ember', 16, e.p, 2.6, { up: 3, r: 0.6 }); P.burst('ash', 12, e.p, 1.5, { up: 1, r: 0.7 }); P.burst('smoke', 4, e.p, 0.8, { r: 0.6 });
+        // Ash and cinders come down under whatever burned away
+        this.ground.stamp(e.p.x, e.p.z, 0.9 + e.size * 0.42, 0, e.p.y < 3 ? 0.85 : 0.5); this.ground.stamp(e.p.x, e.p.z, 0.8 + e.size * 0.3, 2, 0.8); break;
       case 'steam': { const n = Math.ceil(3.4 * Math.min(3.5, e.amount * 1.3)); P.burst('steam', n, e.p, 1.6 + e.amount, { up: 2.6, r: 0.35, size: 0.7 + Math.min(0.9, e.amount * 0.35) }); if (e.amount > 2) { P.burst('drop', 24, e.p, 6); P.burst('ember', 18, e.p, 6); this.flash(e.p, [0.8, 0.9, 1], 14, 0.2); } break; }
       case 'groundfire': if (!e.out) { this.ground.stamp(e.p.x, e.p.z, 1.15, 0, 0.8); this.ground.stamp(e.p.x, e.p.z, 0.8, 2, 0.9); } break;
       case 'land': this.dust(e.p, 'ground', Math.min(6, e.speed * 0.6), 0.55); break;
@@ -116,7 +118,7 @@ export class FX {
       P.burst('ember', 26, p, 8, { dir: e.n, up: 3 });
       P.burst('spark', 18, p, 13, { dir: e.n });
       P.burst('smoke', 9, p, 2.4, { dir: e.n, up: 1.5, r: 0.5 });
-      if (e.n.y > 0.7) { P.spawn('ring', p.x, p.y, p.z, 0, 0, 0, { tint: [4, 1.5, 0.35], size: 1.25 }); this.ground.stamp(e.p.x, e.p.z, 2.1, 0, 1); this.ground.stamp(e.p.x, e.p.z, 1.3, 2, 1); }
+      if (e.n.y > 0.7) { P.spawn('ring', p.x, p.y, p.z, 0, 0, 0, { tint: [4, 1.5, 0.35], size: 1.25 }); this.ground.stamp(e.p.x, e.p.z, 2.9, 0, 1, true); this.ground.stamp(e.p.x, e.p.z, 1.3, 0, 1); this.ground.stamp(e.p.x, e.p.z, 1.3, 2, 1); }
       else if (e.p.y < 1.6) this.ground.stamp(e.p.x + e.n.x * 0.5, e.p.z + e.n.z * 0.5, 1.5, 0, 0.6);
       this.flash(p, FIRE, 90, 0.42, 18);
     } else if (e.spell === 'bolt') {

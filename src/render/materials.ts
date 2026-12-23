@@ -117,8 +117,10 @@ varying vec3 vLocal;
 uniform sampler2D uNoise;
 uniform float uTime;
 uniform float uGlow;
+uniform float uShine;
 float wdHeat = 0.0;
 float wdWet = 0.0;
+float wdPool = 1.0; // how much water stands here
 #include <color_pars_fragment>`;
 const STATE_FRAG = `
 #include <color_fragment>
@@ -143,6 +145,7 @@ export function patchState(mat: THREE.MeshStandardMaterial, extra?: (s: THREE.We
   mat.onBeforeCompile = (s) => {
     s.uniforms.uState = uState;
     s.uniforms.uGlow = { value: glow }; // how much burning surfaces light up: straw a lot, plaster barely
+    s.uniforms.uShine = { value: key === '-ground' ? 0.62 : 0.26 };
     s.uniforms.uTime = shared.uTime;
     s.uniforms.uNoise = shared.uNoise;
     s.uniforms.uElems = shared.uElems;
@@ -151,9 +154,15 @@ export function patchState(mat: THREE.MeshStandardMaterial, extra?: (s: THREE.We
       .replace('#include <color_pars_fragment>', STATE_FRAG_PARS)
       .replace('#include <color_fragment>', STATE_FRAG)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.16, wdWet);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, wdWet * 0.5)); // a film of water smooths the bumps')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   totalEmissiveRadiance += mix(vec3(1.5, 0.20, 0.02), vec3(2.3, 0.72, 0.08), wdHeat) * wdHeat * wdHeat;
-  totalEmissiveRadiance += vec3(1.0, 0.9, 0.8) * vState.w;`);
+  totalEmissiveRadiance += vec3(1.0, 0.9, 0.8) * vState.w;
+  if (wdWet > 0.01) { // the sky mirrored in the water
+    vec3 wv = normalize(vViewPosition), wr = (vec4(reflect(-wv, normal), 0.0) * viewMatrix).xyz;
+    float fr = 0.05 + 0.95 * pow(1.0 - clamp(dot(wv, normal), 0.0, 1.0), 3.2);
+    totalEmissiveRadiance += mix(vec3(0.66, 0.74, 0.78), vec3(0.16, 0.36, 0.72), smoothstep(0.0, 0.7, wr.y)) * smoothstep(-0.25, 0.15, wr.y) * fr * wdWet * uShine * wdPool;
+  }`);
     extra?.(s);
   };
   mat.customProgramCacheKey = () => 'wd-state' + key;
