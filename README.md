@@ -48,6 +48,9 @@ into the same seat for a minute. Only someone with the invite link can take the 
 
 Without `./wd share`, invite links work for people on the same network. `F3` shows the round trip time.
 
+If the game crawls for someone, press `F3` there and read the `graphics` line. `NO CARD` means the browser draws on the
+processor, at a few frames a second: turn on graphics acceleration in the browser's settings. The game's menu says so too.
+
 ## Playing
 
 Pick the blue (water) or red (fire) wizard. A bot plays the other. First to 7 wins, then the village

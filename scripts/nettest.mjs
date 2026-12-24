@@ -102,6 +102,9 @@ async function duel() {
   const off = [a, b].flatMap((p) => p.shown.filter((s) => track[s[0]]).map(([t, x, y, z]) => { const q = track[t][1 - p.net.me]; return Math.hypot(q.x - x, q.y - y, q.z - z); }));
   check('the opponent is drawn where they were', off.length > 300 && pct(off, 0.95) < 0.15 + 0.0045 * LINES[which].jitter /* the server itself sees them move in steps when their inputs arrive unevenly: half the jitter at 9 m/s */, `95% within ${cm(pct(off, 0.95))}, shown ${a.net.stats.delay.toFixed(0)} ms behind, round trip ${a.net.stats.rtt.toFixed(0)} ms`);
 
+  const L = LINES[which], line = a.net.stats.line;
+  check('the round trip shown is that of the line', line > L.delay * 2 && line < (L.delay + L.jitter) * 2 + L.stall + 15, `${line?.toFixed(0)} ms, the line takes ${L.delay * 2} to ${(L.delay + L.jitter) * 2} ms`);
+
   // A real fight
   a.peace = b.peace = false; a.fixes = []; b.fixes = []; a.net.stats.bytes = 0;
   const t0 = performance.now();

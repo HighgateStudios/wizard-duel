@@ -13,7 +13,7 @@ const KEYS = `<span><kbd>W A S D</kbd>move</span><span><kbd>Shift</kbd>sprint</s
 
 export class Hud {
   private el: Record<string, HTMLElement> = {};
-  private toastT = 0; private hitT = 0; private bigT = 0; private arrowT = 0; private last = '';
+  private note = false; private toastT = 0; private hitT = 0; private bigT = 0; private arrowT = 0; private last = '';
   onPick: (k: Kind) => void = () => {};
   onResume: () => void = () => {};
   onQuit: () => void = () => {};
@@ -44,7 +44,8 @@ export class Hud {
       <div class="pause hide" data-e="pause"><h2>Paused</h2><p>Click to return to the duel</p><div class="keys">${KEYS}</div><button data-e="quit">Choose another wizard</button></div>
       <div class="pause panel hide" data-e="panel" role="dialog"><h2 data-e="pt"></h2><p data-e="pp"></p>
         <div class="link" data-e="pl"><input readonly aria-label="Invite link" data-e="url"><button data-e="copy">Copy link</button></div>
-        <p class="note" data-e="pn"></p><button class="go" data-e="go"></button><button data-e="no"></button></div>`;
+        <p class="note" data-e="pn"></p><button class="go" data-e="go"></button><button data-e="no"></button></div>
+      <div class="notice hide" data-e="notice" role="status"><div><b data-e="nt"></b> <span data-e="nx"></span></div><button data-e="nb">Hide</button></div>`;
     root.querySelectorAll<HTMLElement>('[data-e]').forEach((e) => (this.el[e.dataset.e!] = e));
     this.el.pb.onclick = () => this.onPick('blue');
     this.el.pr.onclick = () => this.onPick('red');
@@ -55,6 +56,8 @@ export class Hud {
       this.el.copy.textContent = document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C';
     };
     this.el.pause.onclick = () => this.onResume();
+    this.el.nb.onclick = () => this.notice(null);
+    new ResizeObserver(() => root.style.setProperty('--notice', `${this.el.notice.offsetHeight}px`)).observe(this.el.notice);
     this.el.quit.onclick = (e) => { e.stopPropagation(); this.onQuit(); };
   }
 
@@ -63,11 +66,16 @@ export class Hud {
     this.el.menu.classList.toggle('hide', s !== 'menu');
     this.el.game.classList.toggle('hide', s !== 'game' && s !== 'pause');
     this.el.pause.classList.toggle('hide', s !== 'pause');
+    this.place();
   }
+  /** Advice that stays at the top of every menu until it is hidden. Never shown over the game itself. */
+  notice(o: { title: string; text: string } | null) { this.note = !!o; if (o) { this.el.nt.textContent = o.title + '.'; this.el.nx.textContent = o.text; } this.place(); }
+  private place() { const on = (k: string) => !this.el[k].classList.contains('hide'); this.el.notice.classList.toggle('hide', !this.note || !(on('menu') || on('pause') || on('panel'))); }
   /** A message over everything, with up to two answers and an invite link. Null closes it. */
   panel(o: { title: string; text?: string; link?: string; note?: string; go?: string; onGo?: () => void; no?: string; onNo?: () => void } | null) {
     const E = this.el;
     E.panel.classList.toggle('hide', !o);
+    this.place();
     if (!o) return;
     E.pt.textContent = o.title;
     for (const [k, v] of [['pp', o.text], ['pn', o.note], ['go', o.go], ['no', o.no]] as const) { E[k].textContent = v ?? ''; E[k].classList.toggle('hide', !v); }

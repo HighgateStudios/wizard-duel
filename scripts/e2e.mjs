@@ -61,6 +61,27 @@ async function duel(label, kind) {
   check(`${label}: no page errors, warnings, failed or outside requests`, !problems.length, [...new Set(problems)].slice(0, 6).join(' | '));
   await browser.close();
 }
-await Promise.all([duel('Play fire', 'red'), duel('Play water', 'blue')]);
+/** A real graphics card that is too weak: the game says so, names the card, and how to pick another. */
+async function weak() {
+  const check = (name, ok, detail = '') => { out.push(!!ok); console.log(`${ok ? 'PASS' : 'FAIL'}  Weak card: ${name}${detail ? ': ' + detail : ''}`); };
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.routeWebSocket(/.*/, () => {});
+  await page.addInitScript(() => { const get = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (k) { return k === 0x9246 ? 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)' : get.call(this, k); }; });
+  await page.goto(url); await page.waitForFunction(() => window.__wd?.ready, null, { timeout: 90000 });
+  const note = page.getByRole('status');
+  check('no warning before it is known to be slow', !(await note.isVisible()));
+  await page.evaluate(() => { __wd.pipe.scale = 0.55; }); // it gets there by itself, this only saves time
+  await page.getByText('Play fire').click();
+  const seen = await page.getByText('The game runs slowly here').waitFor({ timeout: 40000 }).then(() => true, () => false);
+  check('says so during play, without covering it', seen && !(await note.isVisible()));
+  await page.evaluate(() => document.exitPointerLock());
+  await note.waitFor({ timeout: 10000 }).catch(() => {});
+  check('the pause menu names the card', (await note.innerText()).includes('Intel(R) UHD Graphics 620.'));
+  await page.screenshot({ path: 'shots/e2e/weak.png' });
+  await note.getByText('Hide').click(); check('the advice can be hidden', !(await note.isVisible()));
+  await browser.close();
+}
+await Promise.all([duel('Play fire', 'red'), duel('Play water', 'blue'), weak()]);
 console.log(`${out.filter(Boolean).length}/${out.length} passed`);
 process.exit(out.every(Boolean) ? 0 : 1);

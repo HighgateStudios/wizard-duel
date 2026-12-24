@@ -15,8 +15,8 @@ const OWN = new Set(['cast', 'jump', 'land', 'step', 'flame', 'empty']); // thin
 export class NetGame {
   me = 0; code = ''; token = ''; link: string | null = null; foe: Foe = 'bot';
   state: 'off' | 'connecting' | 'on' | 'lost' = 'off';
-  /** Round trip in ms, how far behind the opponent is shown in ms, and the size of recent corrections in meters. */
-  stats = { rtt: 0, delay: 0, fix: 0, fixes: 0, bytes: 0, snapshots: 0 };
+  /** Round trip in ms until the page has the answer, the same for the line alone (null: not known yet), how far behind the opponent is shown in ms, and the size of recent corrections in meters. */
+  stats = { rtt: 0, line: null as number | null, delay: 0, fix: 0, fixes: 0, bytes: 0, snapshots: 0 };
 
   onJoined: (back: boolean) => void = () => {};
   onFoe: (foe: Foe, before: Foe) => void = () => {};
@@ -89,7 +89,7 @@ export class NetGame {
     } else if (m.t === 'foe') { const before = this.foe; this.foe = m.foe; if (before !== m.foe) this.onFoe(m.foe, before); }
     else if (m.t === 'no') this.end(m.why);
     else if (m.t === 'moved') { this.stop(); this.onMoved(m.port); }
-    else if (m.t === 'pong') { const r = (this.now() - m.at) * 1000; this.stats.rtt = this.stats.rtt ? lerp(this.stats.rtt, r, 0.3) : r; }
+    else if (m.t === 'pong') { const r = (this.now() - m.at) * 1000; this.stats.rtt = this.stats.rtt ? lerp(this.stats.rtt, r, 0.3) : r; if (typeof m.line === 'number') this.stats.line = this.stats.line === null ? m.line : lerp(this.stats.line, m.line, 0.3); }
   }
 
   // ------------------------------------------------------------ what the server says

@@ -20,7 +20,9 @@ async function open(address, who) {
   const page = await (await browser.newContext({ viewport: { width: 800, height: 450 } })).newPage();
   page.setDefaultTimeout(20000); pages[who] = page;
   page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text()))) problems.push(`${who}: ${m.text()}`); });
+  // While the game is shared, the dev server points to port 4173. That does not exist inside this container, so the page plays on here.
+  const elsewhere = (m) => new URL(address).port !== '4173' && /ERR_CONNECTION_REFUSED/.test(m.text()) && new URL(m.location().url || 'x:').port === '4173';
+  page.on('console', (m) => { if (elsewhere(m)) return; if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text()))) problems.push(`${who}: ${m.text()}`); });
   await page.goto(address, { timeout: 60000 }); await page.waitForFunction(() => window.__wd?.ready, null, { timeout: 60000 });
   await page.evaluate(() => __wd.drawEvery(3000)); // the rules run at full speed, only the picture is slow without a graphics card
   page.shot = async (n) => { await page.evaluate(() => __wd.frame()); await page.screenshot({ path: `shots/duo_${name}_${n}.png` }); };
@@ -32,6 +34,8 @@ const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
 const [a, b, c] = await Promise.all([open(url, 'host'), open(url, 'friend'), open(`${url}#nosuchcode`, 'stranger')]);
 await a.shot('menu');
+const warned = (p) => p.getByText('This browser is not using your graphics card').isVisible();
+check('a browser without a graphics card is told so', await warned(a));
 await a.getByText('Invite a friend').first().click();
 await a.getByText('Copy link').waitFor();
 await a.shot('invite');
@@ -52,6 +56,7 @@ await c.panel('That duel is over'); await c.shot('gone');
 await b.getByText('Join the duel').click();
 await a.waitForFunction(() => __wd.net.foe === 'friend'); await b.waitForFunction(() => __wd.net.state === 'on' && __wd.net.stats.snapshots > 5);
 await a.waitForTimeout(300); await a.shot('joined');
+check('that warning stays out of the game itself', !(await warned(a)));
 const n0 = [await a.net(), await b.net()];
 check('both are in the same match', n0[0].me === 0 && n0[1].me === 1 && n0[0].foe === 'friend' && n0[1].foe === 'friend');
 await c.getByText('Back to the menu').click(); await follow(c);
@@ -92,8 +97,12 @@ check('after a reload the friend is back in the same place, with the same damage
 await b.evaluate(() => document.exitPointerLock()); await b.getByText('Leave the duel').click();
 await a.waitForFunction(() => __wd.net.foe === 'bot'); await a.waitForTimeout(400); await a.shot('left');
 check('when the friend leaves, the host plays the bot again', (await a.net()).state === 'on');
+// A page too busy to read the answer must not blame the connection
+const busy = a.evaluate(() => new Promise((ok) => { const until = performance.now() + 5000, hog = () => { const t = performance.now(); while (performance.now() - t < 400); if (performance.now() < until) requestAnimationFrame(hog); else ok({ ...__wd.net.stats }); }; requestAnimationFrame(hog); })); // right after the game's own work, like a slow picture
 await b.waitForTimeout(500); await b.getByText('Play fire').click(); await b.waitForTimeout(1500);
 check('solo play still works after a shared match', await b.evaluate(() => !__wd.game.mirror && __wd.net.state === 'off' && __wd.game.structures.elements.every((e) => e.state === 0 || __wd.game.time > 0)));
+const slow = await busy;
+check('a slow computer is not mistaken for a slow connection', slow.line !== null && slow.rtt > slow.line + 50, `line ${slow.line?.toFixed(0)} ms, with the wait in the page ${slow.rtt.toFixed(0)} ms`);
 await a.evaluate(() => document.exitPointerLock()); await a.getByText('Leave the duel').click();
 check('leaving returns to the menu', await a.getByText('Play water').isVisible() && !(await a.evaluate(() => location.hash)));
 check('no errors or warnings', !problems.length, [...new Set(problems)].slice(0, 5).join(' | '));

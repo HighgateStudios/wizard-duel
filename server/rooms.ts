@@ -53,12 +53,13 @@ export class Rooms {
   accept(ws: WebSocket) {
     if (this.sockets.size >= MAX_SOCKETS) { ws.close(1013); return; }
     this.sockets.add(ws);
-    let match: Match | null = null, count = 0, since = performance.now();
+    let match: Match | null = null, count = 0, since = performance.now(), asked = 0, line: number | undefined;
     const say = (m: ServerMsg) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
     const peer: Peer = { get backlog() { return ws.bufferedAmount; }, send(m) { if (ws.readyState === 1) { if (m instanceof Uint8Array) ws.send(m, { binary: true }); else say(m); } if ('t' in m && m.t === 'no') match = null; } };
     const leave = (left: boolean) => { match?.drop(peer, left); match = null; };
     ws.on('close', () => { this.sockets.delete(ws); leave(false); });
     ws.on('error', () => ws.terminate());
+    ws.on('pong', () => { if (asked) line = Math.round((performance.now() - asked) * 10) / 10; asked = 0; });
     ws.on('message', (data: Buffer, binary: boolean) => {
       const now = performance.now();
       if (now - since > 1000) { since = now; count = 0; }
@@ -67,7 +68,7 @@ export class Rooms {
       let m: ClientMsg;
       try { m = JSON.parse(data.toString()); } catch { ws.close(1008); return; }
       switch (m?.t) {
-        case 'ping': say({ t: 'pong', at: Number(m.at) }); break;
+        case 'ping': say({ t: 'pong', at: Number(m.at), line }); if (!asked || now - asked > 10000) { asked = now; ws.ping(); } break;
         case 'peek': { const r = this.matches.get(String(m.code)), s = r?.free(); say({ t: 'info', code: String(m.code).slice(0, 20), state: !r ? 'gone' : s ? 'open' : 'full', kind: s?.kind }); break; }
         case 'leave': leave(true); break;
         case 'create': {

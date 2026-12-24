@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Sfx } from './audio/sfx';
 import { Environment } from './render/env';
 import { FX } from './render/fx';
+import { ADVICE, graphics } from './render/gpu';
 import { Ground } from './render/ground';
 import { Materials, shared } from './render/materials';
 import { Particles } from './render/particles';
@@ -26,7 +27,9 @@ const only = q.get('only')?.split(',').filter(Boolean);
 const LEVEL = only ? { ...VILLAGE, placements: only.map((asset, i) => ({ asset, x: (i - (only.length - 1) / 2) * 10, z: 0, yaw: 0 })) } : VILLAGE;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hud = new Hud(document.getElementById('ui')!);
-const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: false });
+const renderer = (() => { try { return new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: false }); } catch (e) { hud.loading(ADVICE.none); throw e; } })();
+const card = graphics(renderer.getContext());
+if (card.software && !SHOT) hud.notice(ADVICE.software);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -326,6 +329,7 @@ frame();
 scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && !(o as THREE.BatchedMesh).isBatchedMesh && o !== particles.mesh && o !== env.sky) o.frustumCulled = true; });
 
 let drawGap = 0, drawnAt = 0; // tests without a graphics card draw less often
+let warned = false, crawl = 0; // ms spent far too slow although the picture is as small as it gets
 let last = performance.now(), avg = 16, slow = 0, fast = 0, fpsN = 0, fpsT = 0, fps = 0;
 function loop(now: number) {
   requestAnimationFrame(loop);
@@ -339,10 +343,18 @@ function loop(now: number) {
     if (avg > 18.5) { slow += real; fast = 0; } else if (avg < 17.2) { fast += real; slow = 0; } else slow = fast = 0;
     if (slow > 700 && pipe.scale > 0.55) { pipe.scale = Math.max(0.55, pipe.scale - 0.1); slow = 0; avg = 17; }
     if (fast > 6000 && pipe.scale < 1) { pipe.scale = Math.min(1, pipe.scale + 0.05); fast = 0; }
+    crawl = avg > 40 && pipe.scale <= 0.55 ? crawl + Math.min(1000, gap) : 0;
+    if (crawl > 6000 && !card.software && !warned) { warned = true; hud.notice(ADVICE.slow(card.name)); if (mode === 'play') hud.toast('The game runs slowly here. Press Esc to see why', 6); }
   }
   fpsN++; fpsT += real;
   if (fpsT > 500) { fps = (fpsN * 1000) / fpsT; fpsN = fpsT = 0; }
-  if (stats) hud.stats(`${fps.toFixed(0)} fps   sim+fx ${simMs.toFixed(1)} ms\nresolution ${pipe.internal.join(' x ')}\ndraw calls ${info.calls}   triangles ${(info.tris / 1000).toFixed(0)}k\nparticles ${particles.count}   debris ${game.debris.list.length}   burning ${game.structures.burning.size}\n${online ? `round trip ${net.stats.rtt.toFixed(0)} ms   opponent ${net.stats.delay.toFixed(0)} ms behind   last correction ${(net.stats.fix * 100).toFixed(0)} cm` : `bot ${bot.mode}`}`);
+  if (stats) hud.stats(`${fps.toFixed(0)} fps   sim+fx ${simMs.toFixed(1)} ms\ngraphics ${card.software ? 'NO CARD, drawn by the processor' : card.name}\nresolution ${pipe.internal.join(' x ')}\ndraw calls ${info.calls}   triangles ${(info.tris / 1000).toFixed(0)}k\nparticles ${particles.count}   debris ${game.debris.list.length}   burning ${game.structures.burning.size}\n${online ? `${roundTrip()}   opponent ${net.stats.delay.toFixed(0)} ms behind   last correction ${(net.stats.fix * 100).toFixed(0)} cm` : `bot ${bot.mode}`}`);
+}
+
+/** The line itself, and apart from it how long the answer then waits for this page to have time. */
+function roundTrip() {
+  const { rtt, line } = net.stats, wait = rtt - (line ?? rtt);
+  return `round trip ${(line ?? rtt).toFixed(0)} ms${wait > 30 ? ` + ${wait.toFixed(0)} ms until this browser has time` : ''}`;
 }
 
 const kind = q.get('wizard');
@@ -351,10 +363,9 @@ if (kind === 'blue' || kind === 'red') start(kind); else hud.screen('menu');
 if (location.hash.length > 1) void arrive(); else if (asHost === 'blue' || asHost === 'red') host(asHost);
 if (q.get('pixel') === '1') pipe.pixel = true;
 if (q.get('hud') === '0') document.getElementById('ui')!.style.display = 'none';
-const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
 /** Hooks for scripts/shot.mjs and the tests. */
 (window as any).__wd = {
-  ready: true, gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '?', THREE,
+  ready: true, gpu: card.raw, THREE,
   game, net, lib, scene, camera, pipe, fx, particles, view, env, ground, hud, rigs, vms, LEVEL, start, frame, advance, Bot, get bot() { return bot; }, get info() { return info; }, get simMs() { return simMs; },
   bots(on: boolean) { botOn = on; },
   drawEvery(ms: number) { drawGap = ms; },

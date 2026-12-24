@@ -18,4 +18,4 @@ export type ServerMsg =
   | { t: 'foe'; foe: Foe }
   | { t: 'no'; why: 'full' | 'gone' | 'busy' | 'idle' | 'old' | 'replaced' }
   | { t: 'moved'; port: number } // friends can only reach the shared server, so play there
-  | { t: 'pong'; at: number };
+  | { t: 'pong'; at: number; line?: number }; // line: round trip in ms, answered by the browser itself even while the page is busy
