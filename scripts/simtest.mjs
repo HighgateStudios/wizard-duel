@@ -13,13 +13,23 @@ const T = {
       ['ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'AMD Radeon(TM) Graphics', false],
       ['ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)', 'Apple M1', false],
       ['ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)', 'Intel(R) UHD Graphics 620 (KBL GT2)', false],
-      ['GeForce GTX 980, or similar', 'GeForce GTX 980', false],
+      ['ANGLE (AMD, AMD Radeon RX 6800 XT (0x000073BF) Direct3D11 vs_5_0 ps_5_0, D3D11-31.0.1)', 'AMD Radeon RX 6800 XT', false],
+      ['ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3070/PCIe/SSE2, OpenGL 4.5.0)', 'NVIDIA GeForce RTX 3070', false],
+      // Firefox: the model is made up, only the maker is true
+      ['ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0), or similar', 'NVIDIA graphics, exact model hidden by Firefox', false, 'NVIDIA GeForce GTX 980'],
+      ['ANGLE (AMD, Radeon HD 3200 Graphics Direct3D11 vs_5_0 ps_5_0), or similar', 'AMD graphics, exact model hidden by Firefox', false, 'Radeon HD 3200 Graphics'],
+      ['ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar', 'Intel graphics, exact model hidden by Firefox', false, 'Intel(R) HD Graphics'],
+      ['ANGLE (Apple, ANGLE Metal Renderer: Apple M1), or similar', 'Apple graphics, exact model hidden by Firefox', false, 'Apple M1'],
+      ['GeForce GTX 980, or similar', 'NVIDIA graphics, exact model hidden by Firefox', false, 'GeForce GTX 980'],
+      ['ANGLE (Samsung Xclipse 920) on Vulkan, or similar', 'unknown graphics, exact model hidden by Firefox', false, 'Samsung Xclipse 920'],
+      ['Generic Renderer', 'unknown graphics, exact model hidden by Firefox', false, 'Generic Renderer'],
+      ['ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0), or similar', null, true],
       ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', null, true],
       ['ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)', null, true],
       ['llvmpipe, or similar', null, true],
     ];
     return import('/src/render/gpu.ts').then(({ describe }) => {
-      const bad = all.filter(([raw, name, software]) => { const d = describe(raw); return d.software !== software || (name && d.name !== name); }).map(([raw]) => `${raw} -> ${JSON.stringify(describe(raw))}`);
+      const bad = all.filter(([raw, name, software, standIn = '']) => { const d = describe(raw); return d.software !== software || (name && (d.name !== name || d.standIn !== standIn)); }).map(([raw]) => `${raw} -> ${JSON.stringify(describe(raw))}`);
       return [!bad.length, bad.join(' | ') || `${all.length} kinds recognized`];
     });
   },

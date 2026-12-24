@@ -46,10 +46,12 @@ They open the link and get the other wizard. There is nothing to install. The bo
 arrive, fills in if they drop out, and takes over when they leave. A lost connection or a reloaded page gets back
 into the same seat for a minute. Only someone with the invite link can take the seat, and a duel has two seats.
 
-Without `./wd share`, invite links work for people on the same network. `F3` shows the round trip time.
+Without `./wd share`, invite links work for people on the same network. In a shared match `F3` shows the round trip
+time. A solo game has none: it runs entirely on your computer.
 
 If the game crawls for someone, press `F3` there and read the `graphics` line. `NO CARD` means the browser draws on the
 processor, at a few frames a second: turn on graphics acceleration in the browser's settings. The game's menu says so too.
+Firefox hides the exact model and only gives the maker.
 
 ## Playing
 

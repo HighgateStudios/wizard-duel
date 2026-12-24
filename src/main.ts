@@ -348,7 +348,7 @@ function loop(now: number) {
   }
   fpsN++; fpsT += real;
   if (fpsT > 500) { fps = (fpsN * 1000) / fpsT; fpsN = fpsT = 0; }
-  if (stats) hud.stats(`${fps.toFixed(0)} fps   sim+fx ${simMs.toFixed(1)} ms\ngraphics ${card.software ? 'NO CARD, drawn by the processor' : card.name}\nresolution ${pipe.internal.join(' x ')}\ndraw calls ${info.calls}   triangles ${(info.tris / 1000).toFixed(0)}k\nparticles ${particles.count}   debris ${game.debris.list.length}   burning ${game.structures.burning.size}\n${online ? `${roundTrip()}   opponent ${net.stats.delay.toFixed(0)} ms behind   last correction ${(net.stats.fix * 100).toFixed(0)} cm` : `bot ${bot.mode}`}`);
+  if (stats) hud.stats(`${fps.toFixed(0)} fps   sim+fx ${simMs.toFixed(1)} ms\ngraphics ${card.software ? 'NO CARD, drawn by the processor' : card.name + (card.standIn && ` (it says "${card.standIn}" instead)`)}\nresolution ${pipe.internal.join(' x ')}\ndraw calls ${info.calls}   triangles ${(info.tris / 1000).toFixed(0)}k\nparticles ${particles.count}   debris ${game.debris.list.length}   burning ${game.structures.burning.size}\n${online ? `${roundTrip()}   opponent ${net.stats.delay.toFixed(0)} ms behind   last correction ${(net.stats.fix * 100).toFixed(0)} cm` : `solo game, runs on this computer: no round trip   bot ${bot.mode}`}`);
 }
 
 /** The line itself, and apart from it how long the answer then waits for this page to have time. */

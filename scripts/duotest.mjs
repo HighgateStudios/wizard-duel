@@ -74,6 +74,9 @@ check('both agree where everyone stands', far(n1[0].pos[0], n1[1].pos[0]) < 0.05
 
 await a.mouse.down({ button: 'left' }); await b.mouse.down({ button: 'left' });
 for (let i = 0; i < 16; i++) { await b.mouse.move(480 + i * 14, 270 + (i % 5) * 3); await b.waitForTimeout(350); }
+await a.keyboard.press('F3'); await a.waitForTimeout(200);
+const stats = (p) => p.evaluate(() => document.querySelector('.stats').textContent.split('\n').at(-1));
+check('F3 shows the round trip in a shared match', /^round trip \d+ ms/.test(await stats(a)), await stats(a));
 await a.shot('fight_host'); await b.shot('fight_friend');
 await a.mouse.up({ button: 'left' }); await b.mouse.up({ button: 'left' });
 await a.waitForFunction(() => __wd.game.projectiles.length === 0 && __wd.game.structures.burning.size === 0, null, { timeout: 30000 }).catch(() => {});
@@ -101,6 +104,8 @@ check('when the friend leaves, the host plays the bot again', (await a.net()).st
 const busy = a.evaluate(() => new Promise((ok) => { const until = performance.now() + 5000, hog = () => { const t = performance.now(); while (performance.now() - t < 400); if (performance.now() < until) requestAnimationFrame(hog); else ok({ ...__wd.net.stats }); }; requestAnimationFrame(hog); })); // right after the game's own work, like a slow picture
 await b.waitForTimeout(500); await b.getByText('Play fire').click(); await b.waitForTimeout(1500);
 check('solo play still works after a shared match', await b.evaluate(() => !__wd.game.mirror && __wd.net.state === 'off' && __wd.game.structures.elements.every((e) => e.state === 0 || __wd.game.time > 0)));
+await b.keyboard.press('F3'); await b.waitForTimeout(200);
+check('F3 says a solo game has none', /^solo game/.test(await stats(b)), await stats(b));
 const slow = await busy;
 check('a slow computer is not mistaken for a slow connection', slow.line !== null && slow.rtt > slow.line + 50, `line ${slow.line?.toFixed(0)} ms, with the wait in the page ${slow.rtt.toFixed(0)} ms`);
 await a.evaluate(() => document.exitPointerLock()); await a.getByText('Leave the duel').click();
